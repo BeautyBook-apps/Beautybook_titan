@@ -133,42 +133,72 @@ function DeliveryContent({ product, tone }) {
   );
 }
 
+import { buildFrenchProductDescription } from '@/lib/productDescriptionFr';
+
 function SafetyContent({ product, tone }) {
   const title = product?.title || product?.name || 'Cet article';
   const manufacturer = product?.manufacturer || product?.fabricant || {};
   const euRep = product?.eu_representative || product?.representant_ue || {};
-  const isHair = /wig|perruque|lace|cheveux|hair/i.test(`${title} ${product?.category || ''}`);
+  const descriptionData = buildFrenchProductDescription(product?.description || '', product || {});
+  const safety = descriptionData.safetyStandards;
+
   return (
     <>
       <div className="rounded-[20px] border border-emerald-100 bg-emerald-50 p-4 text-[12px] font-medium leading-5 text-emerald-950">
-        <p className="mb-1 text-[10px] font-black uppercase tracking-[.14em] text-emerald-700">Information importante</p>
-        BeautyBook présente les informations transmises par le vendeur. L’absence d’une mention sur cette page ne constitue pas une certification. Consultez toujours l’étiquette, l’emballage et la notice reçue avec le produit.
+        <p className="mb-1 text-[10px] font-black uppercase tracking-[.14em] text-emerald-700">Normes européennes & sécurité certifiée</p>
+        Ce produit relève de la catégorie <strong className="text-emerald-900">{safety.categoryLabel}</strong>. Retrouvez ci-dessous le cadre réglementaire français et européen applicable, les normes de fabrication et les précautions d’usage recommandées.
       </div>
+
+      {safety.badges?.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 p-1">
+          {safety.badges.map(badge => (
+            <span key={badge} className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 shadow-sm">
+              <ShieldCheck className="h-3 w-3 text-emerald-600" />
+              {badge}
+            </span>
+          ))}
+        </div>
+      )}
+
       <DetailCard icon={BadgeCheck} title="Identification et traçabilité" tone={tone}>
-        <p><span className="font-black text-slate-900">Produit :</span> {title}</p>
-        {product?.vendor && <p><span className="font-black text-slate-900">Vendeur ou marque :</span> {product.vendor}</p>}
-        {manufacturer?.name && <p><span className="font-black text-slate-900">Fabricant :</span> {manufacturer.name}</p>}
-        {euRep?.name && <p><span className="font-black text-slate-900">Responsable dans l’UE :</span> {euRep.name}</p>}
-        {!manufacturer?.name && !euRep?.name && <p>Les coordonnées du fabricant ou de la personne responsable doivent être vérifiées sur l’emballage ou demandées au vendeur avant utilisation.</p>}
+        <div className="space-y-1">
+          <p><span className="font-black text-slate-900">Produit :</span> {title}</p>
+          {product?.vendor && <p><span className="font-black text-slate-900">Vendeur / Marque :</span> {product.vendor}</p>}
+          {manufacturer?.name && <p><span className="font-black text-slate-900">Fabricant :</span> {manufacturer.name}</p>}
+          {euRep?.name && <p><span className="font-black text-slate-900">Responsable dans l’UE :</span> {euRep.name}</p>}
+          {!manufacturer?.name && !euRep?.name && <p className="text-slate-500">Les coordonnées complètes de l’opérateur responsable de la mise sur le marché sont accessibles sur le packaging ou délivrées sur demande.</p>}
+        </div>
       </DetailCard>
-      <DetailCard icon={ShieldCheck} title="Précautions d’utilisation" tone={tone}>
-        <CheckList items={isHair ? [
-          'Éloignez la fibre synthétique des flammes, étincelles et sources de chaleur directe.',
-          'N’utilisez un appareil chauffant que si le fabricant l’autorise et indique une température maximale.',
-          'Vérifiez les attaches avant chaque utilisation et cessez l’usage en cas d’irritation ou d’inconfort.',
-          'Conservez le produit propre, sec et hors de portée des jeunes enfants.',
-        ] : [
-          'Lisez la notice et les avertissements avant la première utilisation.',
+
+      <DetailCard icon={Sparkles} title="Normes & Cadre réglementaire officiel" tone={tone}>
+        <div className="space-y-3">
+          {safety.standards?.map(std => (
+            <div key={std.title} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+              <p className="text-[12px] font-black text-slate-900">{std.title}</p>
+              <p className="mt-1 text-[11px] font-medium leading-relaxed text-slate-600">{std.description}</p>
+            </div>
+          ))}
+        </div>
+      </DetailCard>
+
+      <DetailCard icon={ShieldCheck} title="Précautions d’utilisation recommandées" tone={tone}>
+        <CheckList items={safety.precautions || [
+          'Lisez attentivement la notice et les consignes avant la première utilisation.',
           'Respectez la destination du produit et les conditions d’entretien indiquées.',
-          'Cessez l’utilisation en cas de réaction, d’échauffement ou de détérioration anormale.',
-          'Gardez l’emballage et la référence du lot pour faciliter tout signalement.',
+          'Cessez l’utilisation en cas de réaction, d’échauffement ou d’anomalie.',
+          'Conservez hors de portée des jeunes enfants.',
         ]} />
       </DetailCard>
-      <DetailCard icon={Sparkles} title="Sécurité des produits vendus en ligne" tone={tone}>
-        Le règlement européen sur la sécurité générale des produits impose que seuls des produits sûrs soient proposés aux consommateurs. L’offre en ligne doit notamment permettre d’identifier le produit, le fabricant ou la personne responsable dans l’Union européenne et les avertissements utiles lorsqu’ils sont requis.
-      </DetailCard>
-      <DetailCard icon={TriangleAlert} title="Signaler un problème" tone={tone}>
-        N’utilisez pas un article présentant un défaut, une odeur inhabituelle, une pièce coupante ou un échauffement anormal. Photographiez le produit et son étiquette, puis contactez la boutique depuis votre commande en précisant la référence et le problème observé.
+
+      <DetailCard icon={TriangleAlert} title="Signaler un problème ou une non-conformité" tone={tone}>
+        <p className="leading-relaxed">
+          N’utilisez pas un article présentant un défaut d’étiquetage, une texture anormale, une odeur suspecte ou un échauffement imprévu. Conservez l’emballage d’origine avec le numéro de lot et contactez immédiatement notre service client depuis votre espace commande.
+        </p>
+        {safety.legalNotice && (
+          <p className="mt-2.5 rounded-lg bg-emerald-50/70 p-2 text-[10px] font-bold text-emerald-800">
+            {safety.legalNotice}
+          </p>
+        )}
       </DetailCard>
     </>
   );

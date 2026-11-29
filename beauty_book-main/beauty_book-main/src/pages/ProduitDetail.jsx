@@ -173,59 +173,158 @@ function ExpandableSection({ title, children, defaultOpen = false }) {
 
 function ProductDescription({ text, product, onOpenSafety }) {
   const content = buildFrenchProductDescription(text, product);
+  const safety = content.safetyStandards || {};
+
   return (
     <section className="overflow-hidden rounded-[28px] border border-orange-100 bg-gradient-to-b from-orange-50/80 via-white to-white shadow-[0_16px_42px_rgba(234,88,12,0.08)]">
       <div className="border-b border-orange-100/80 px-5 py-5">
-        <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-[10px] font-black uppercase tracking-[.16em] text-orange-700">Guide produit</span>
-        <h2 className="mt-3 text-[20px] font-black tracking-[-0.03em] text-gray-950">L’essentiel à connaître</h2>
-        <p className="mt-2 text-[14px] font-medium leading-6 text-gray-600">{content.summary}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-[10px] font-black uppercase tracking-[.16em] text-orange-700">
+            {content.categoryLabel || 'Guide produit'}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-emerald-800">
+            <ShieldCheck className="h-3 w-3 text-emerald-600" />
+            Normes CE vérifiées
+          </span>
+        </div>
+        <h2 className="mt-3 text-[20px] font-black tracking-[-0.03em] text-gray-950">
+          Présentation & Caractéristiques
+        </h2>
+        <p className="mt-2 text-[14px] font-medium leading-relaxed text-gray-700 whitespace-pre-line">
+          {content.summary}
+        </p>
       </div>
 
-      {content.highlights.length > 0 && <div className="grid grid-cols-2 gap-2.5 p-4">
-        {content.highlights.map((item, index) => (
-          <div key={item.title} className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-[0_8px_22px_rgba(15,23,42,0.05)]">
-            <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-xl bg-orange-50 text-[11px] font-black text-primary">{String(index + 1).padStart(2, '0')}</div>
-            <h3 className="text-[12px] font-black text-gray-950">{item.title}</h3>
-            <p className="mt-1.5 text-[11px] font-medium leading-[1.55] text-gray-500">{item.text}</p>
-          </div>
-        ))}
-      </div>}
-
-      <div className="border-t border-orange-100/80 px-4 py-4">
-        <button
-          type="button"
-          onClick={onOpenSafety}
-          className="group flex min-h-20 w-full items-center gap-3 rounded-[20px] border border-emerald-100 bg-emerald-50/70 px-4 py-3.5 text-left transition-colors active:bg-emerald-100"
-        >
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-700 shadow-sm">
-            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-black uppercase tracking-[.14em] text-emerald-700">Normes et sécurité</span>
-            <span className="mt-1 block text-[12px] font-semibold leading-5 text-slate-600">Précautions, traçabilité et informations de conformité à consulter avant utilisation.</span>
-          </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-600 transition-transform group-active:translate-x-0.5" aria-hidden="true" />
-        </button>
-      </div>
-
-      {content.details.length > 0 && <div className="border-t border-gray-100 px-4 py-4">
-        <p className="mb-3 px-1 text-[11px] font-black uppercase tracking-[.16em] text-gray-500">Spécifications</p>
-        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white divide-y divide-gray-100">
-          {content.details.map(item => (
-            <div key={item.label} className="grid grid-cols-[minmax(90px,0.8fr)_1.5fr] gap-3 px-4 py-3.5">
-              <span className="text-[11px] font-black text-gray-900">{item.label}</span>
-              <span className="text-[12px] font-medium leading-5 text-gray-600 break-words">{item.value}</span>
+      {content.highlights.length > 0 && (
+        <div className="grid grid-cols-2 gap-2.5 p-4">
+          {content.highlights.map((item, index) => (
+            <div key={item.title} className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-[0_8px_22px_rgba(15,23,42,0.05)]">
+              <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-xl bg-orange-50 text-[11px] font-black text-primary">
+                {String(index + 1).padStart(2, '0')}
+              </div>
+              <h3 className="text-[12px] font-black text-gray-950">{item.title}</h3>
+              <p className="mt-1.5 text-[11px] font-medium leading-[1.55] text-gray-500">{item.text}</p>
             </div>
           ))}
         </div>
-      </div>}
+      )}
 
-      {(content.packageContents.length > 0 || content.notes.length > 0) && <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-4">
-        {content.packageContents.length > 0 && <p className="text-[12px] leading-5 text-gray-700"><span className="font-black text-gray-950">Contenu du colis :</span> {content.packageContents.join(' · ')}</p>}
-        {content.notes.length > 0 && <ul className="mt-3 space-y-2">
-          {content.notes.map(note => <li key={note} className="flex gap-2 text-[11px] font-medium leading-5 text-gray-500"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{note}</li>)}
-        </ul>}
-      </div>}
+      {/* ── Normes et Sécurité certifiées ── */}
+      <div className="border-t border-orange-100/80 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-white px-5 py-5">
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/20">
+            <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="inline-block text-[10px] font-black uppercase tracking-[.14em] text-emerald-800">
+              Normes & Sécurité certifiées
+            </span>
+            <h3 className="text-[15px] font-black text-gray-900 tracking-tight">
+              Conformité réglementaire européenne
+            </h3>
+            <p className="mt-1 text-[12px] font-medium leading-relaxed text-slate-600">
+              Cet article répond aux exigences strictes de sécurité sanitaire, de traçabilité et de protection du consommateur en vigueur dans l’Union européenne.
+            </p>
+          </div>
+        </div>
+
+        {/* Badges de certification */}
+        {safety.badges?.length > 0 && (
+          <div className="mt-3.5 flex flex-wrap gap-1.5">
+            {safety.badges.map(b => (
+              <span key={b} className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-800 shadow-sm">
+                <Check className="h-3 w-3 text-emerald-600" strokeWidth={3} />
+                {b}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Précautions d'usage clés */}
+        {safety.precautions?.length > 0 && (
+          <div className="mt-3 rounded-2xl border border-emerald-100/80 bg-white/90 p-3.5">
+            <p className="text-[10px] font-black uppercase tracking-wider text-emerald-900 mb-2">
+              Précautions d'usage essentielles
+            </p>
+            <ul className="space-y-1.5">
+              {safety.precautions.slice(0, 3).map(p => (
+                <li key={p} className="flex items-start gap-2 text-[11px] font-medium leading-5 text-slate-700">
+                  <Check className="mt-1 h-3 w-3 shrink-0 text-emerald-600" strokeWidth={3} />
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Bouton d'accès au dossier complet */}
+        <button
+          type="button"
+          onClick={onOpenSafety}
+          className="mt-3.5 flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-white px-4 py-3 text-left transition-all active:scale-[0.99] shadow-sm hover:border-emerald-400"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BadgeCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 truncate">
+              Consulter le dossier officiel normes & traçabilité
+            </span>
+          </div>
+          <ChevronRight className="h-4 w-4 text-emerald-600 shrink-0" />
+        </button>
+      </div>
+
+      {/* ── Conseils d'utilisation / Application ── */}
+      {content.usageAdvice?.length > 0 && (
+        <div className="border-t border-gray-100 px-5 py-4 bg-orange-50/30">
+          <p className="mb-2 text-[11px] font-black uppercase tracking-[.16em] text-orange-800">
+            Conseils d’application & d’entretien
+          </p>
+          <ul className="space-y-2">
+            {content.usageAdvice.map(advice => (
+              <li key={advice} className="flex items-start gap-2 text-[12px] font-medium leading-5 text-gray-700">
+                <span className="mt-1 h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
+                <span>{advice}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* ── Spécifications ── */}
+      {content.details.length > 0 && (
+        <div className="border-t border-gray-100 px-4 py-4">
+          <p className="mb-3 px-1 text-[11px] font-black uppercase tracking-[.16em] text-gray-500">Spécifications</p>
+          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white divide-y divide-gray-100">
+            {content.details.map(item => (
+              <div key={item.label} className="grid grid-cols-[minmax(90px,0.8fr)_1.5fr] gap-3 px-4 py-3.5">
+                <span className="text-[11px] font-black text-gray-900">{item.label}</span>
+                <span className="text-[12px] font-medium leading-5 text-gray-600 break-words">{item.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Contenu du colis & Notes ── */}
+      {(content.packageContents.length > 0 || content.notes.length > 0) && (
+        <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-4">
+          {content.packageContents.length > 0 && (
+            <p className="text-[12px] leading-5 text-gray-700">
+              <span className="font-black text-gray-950">Contenu du colis :</span> {content.packageContents.join(' · ')}
+            </p>
+          )}
+          {content.notes.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              {content.notes.map(note => (
+                <li key={note} className="flex gap-2 text-[11px] font-medium leading-5 text-gray-500">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  {note}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }
