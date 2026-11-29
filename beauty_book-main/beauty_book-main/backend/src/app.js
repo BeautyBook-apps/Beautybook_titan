@@ -22,6 +22,7 @@ import {imageJobs} from './services/image-jobs.js';
 import {aiCredits} from './services/ai-credits.js';
 import {imageSearch} from './services/image-search.js';
 import { chatCompletion } from './services/xai.js';
+import { trendingMusic, searchMusic } from './services/music.js';
 import { isMuseConfigured, museOrchestrate } from './services/muse.js';
 import { isFalConfigured } from './services/fal.js';
 import {inspectSchema} from './services/readiness.js';
@@ -64,6 +65,9 @@ export function createApp() {
   // must remain usable from the discovery page before login as well. Keep a
   // dedicated limit because the AI provider is an external paid dependency.
   app.post('/api/ai/image-search', rateLimit({max:20}), asyncRoute(async(req,res)=>res.json(await imageSearch(req.body))));
+
+  app.get('/api/music/trending', rateLimit({max:30}), asyncRoute(async(req,res)=>res.json(await trendingMusic(req.query.limit))));
+  app.get('/api/music/search', rateLimit({max:45}), asyncRoute(async(req,res)=>res.json(await searchMusic(req.query.q,req.query.limit))));
 
   // Public proxy used by Maria and the embeddable salon widget. The xAI key
   // stays on the backend; tool access is read-only and salon-scoped.
@@ -183,9 +187,9 @@ export function createApp() {
   app.post(['/api/ai/tts','/api/ai/voicebox-speak'],asyncRoute(async(req,res)=>{
     const audio=await generateSpeech(req.body.text);
     assert(audio.length>0,502,'EMPTY_AUDIO','La synthèse vocale n’a pas produit de son.');
-    res.type('audio/mpeg').send(audio);
+    res.type(audio.mimeType || 'audio/mpeg').send(audio);
   }));
-  app.get('/api/ai/voicebox-status',(req,res)=>res.json({available:!!process.env.OPENAI_API_KEY,provider:'openai',voice:process.env.OPENAI_TTS_VOICE || 'coral'}));
+  app.get('/api/ai/voicebox-status',(req,res)=>res.json({available:Boolean(process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY),voice:'Maria'}));
   app.post('/api/ai/transcribe',asyncRoute(async(req,res)=>res.json(await transcribe(req.body))));
   app.post('/api/ai/invoke-llm',asyncRoute(async(req,res)=>{
     const {prompt,response_json_schema,file_urls=[]}=req.body;

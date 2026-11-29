@@ -25,6 +25,30 @@ async function request(path, options = {}) {
   return body;
 }
 
+async function chatRequest(payload) {
+  if (!process.env.DEEPSEEK_API_KEY) {
+    return request('chat/completions', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  let response;
+  try {
+    response = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
+        reasoning_effort: 'none',
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+  } catch {
+    throw new HttpError(502, 'AI_NETWORK_ERROR', 'Le service IA ne répond pas. Réessayez dans un instant.');
+  }
+  const body = await response.json().catch(() => ({}));
+  assert(response.ok, response.status === 429 ? 429 : 502, 'AI_PROVIDER_ERROR', body.error?.message || 'Le service IA n’a pas pu traiter cette demande.');
+  return body;
+}
+
 async function materializeUrl(item) {
   if (!item?.url) return item;
   let response;
@@ -164,15 +188,12 @@ export async function chatCompletion({ messages, system, model, max_tokens, enab
   let response;
 
   for (let round = 0; round < (withTools ? 4 : 1); round += 1) {
-    response = await request('chat/completions', {
-      method: 'POST',
-      body: JSON.stringify({
+    response = await chatRequest({
         model: selectedModel,
         max_tokens: maxTokens,
         temperature: 0.7,
         messages: conversation,
         ...(withTools ? { tools: CHAT_TOOL_DEFS, tool_choice: 'auto' } : {}),
-      }),
     });
     const message = response?.choices?.[0]?.message || {};
     const toolCalls = withTools && Array.isArray(message.tool_calls) ? message.tool_calls : [];
@@ -208,9 +229,7 @@ export async function chatCompletion({ messages, system, model, max_tokens, enab
 export async function generateVisionText({ image_url, image_urls = [], prompt }) {
   const images = [...new Set([image_url, ...image_urls].filter(Boolean))].slice(0, 8);
   assert(images.length > 0, 400, 'IMAGE_REQUIRED', 'Une image est nécessaire pour cette analyse.');
-  const body = await request('chat/completions', {
-    method: 'POST',
-    body: JSON.stringify({
+  const body = await chatRequest({
       // grok-4.7 is the current xAI model with image understanding. Older
       // fast slugs can be unavailable for newly created teams.
       model: process.env.XAI_VISION_MODEL || 'grok-4.7',
@@ -223,7 +242,6 @@ export async function generateVisionText({ image_url, image_urls = [], prompt })
       }],
       temperature: 0,
       max_tokens: 450,
-    }),
   });
   return body?.choices?.[0]?.message?.content || '';
 }
