@@ -6,14 +6,13 @@ import {
   ArrowLeft, ChevronRight, CheckCircle2, Sparkles, Calendar,
   Scissors, ShoppingBag, RotateCcw, X, SunMedium, Focus, Zap,
   Camera, FlipHorizontal2, ShieldCheck, Droplets, Leaf, Star,
-  ImagePlus, Upload, Feather, Layers, Waves, MoveVertical, Sun,
+  Upload, Feather, Layers, Waves, MoveVertical, Sun,
   Blend, Globe, Palette, Flower2, Flower, Flame, MoonStar, Crown,
   ShowerHead, Container, Droplet, Wind, FlaskConical, CalendarDays,
   Sunrise, Shell
 } from "lucide-react";
 import { entities, uploadFile } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
-import { apiClient } from '@/lib/apiClient';
 import { grokChat } from '@/lib/grok';
 import { useTheme } from "@/hooks/useTheme";
 
@@ -1744,34 +1743,17 @@ Génère un diagnostic professionnel ultra-personnalisé en JSON :
 
       let response = null;
       try {
-        response = (await apiClient.callFunction('museAnalyze', {
-          module: 'scan_capillaire',
-          page: 'scan-capillaire',
-          category: 'coiffure',
-          target_area: 'cheveux et cuir chevelu visible',
-          operation: 'scan_analysis',
-          photo_url: uploadedUrl,
-          user_context: {
-            hair_type: hairTypeLabel,
-            declared_origin: origineLabel || null,
-            concerns,
-          },
-          user_prompt: prompt,
-        })).data;
-      } catch (backendErr) {
-        console.log('[ScanCapillaire] Backend non disponible, génération IA DeepSeek en cours...', backendErr);
-        try {
-          const dsReply = await grokChat([
-            { role: 'system', content: "Tu es Maria, experte capillaire IA de BeautyBook. Tu réponds UNIQUEMENT par un objet JSON valide conforme au format demandé, sans balises markdown ni texte autour." },
-            { role: 'user', content: prompt }
-          ], { max_tokens: 1800, feature: 'scan_capillaire' });
-          const jsonMatch = dsReply.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            response = JSON.parse(jsonMatch[0]);
-          }
-        } catch (dsErr) {
-          console.error('[ScanCapillaire] DeepSeek direct error:', dsErr);
-        }
+        const dsReply = await grokChat([
+          { role:'system', content:'Tu es Maria, experte capillaire IA de BeautyBook. Analyse uniquement les éléments capillaires visibles, sans diagnostic médical. Réponds uniquement par un objet JSON valide conforme au format demandé.' },
+          { role:'user', content:[
+            {type:'image_url',image_url:{url:uploadedUrl,detail:'high'}},
+            {type:'text',text:prompt},
+          ]},
+        ], {max_tokens:1800,feature:'scan_capillaire'});
+        const jsonMatch=dsReply.match(/\{[\s\S]*\}/);
+        if(jsonMatch) response=JSON.parse(jsonMatch[0]);
+      } catch(dsErr) {
+        console.error('[ScanCapillaire] Analyse IA error:',dsErr);
       }
 
       setAnalyseProgress(100);

@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import {
   X, Play, Pause, Volume2, VolumeX, Plus, Music2, Search, Trash2, AudioLines,
-  Flame, Sparkles, Radio, Disc3, Check, Loader2, TrendingUp, Heart, RotateCw
+  Flame, Sparkles, Radio, Disc3, Check, Loader2, TrendingUp, RotateCw
 } from "lucide-react";
 import { useStudioPalette, STUDIO_ACCENT } from "./studioTheme";
 import initialTikTokSounds from "./tiktokSoundsData.json";
 import BeautyImage from "@/components/ui/BeautyImage";
+import { apiClient } from "@/lib/apiClient";
 
 const ACCENT = STUDIO_ACCENT;
 
@@ -32,48 +33,6 @@ const QUICK_SUGGESTION_TAGS = [
   "Doja Cat",
 ];
 
-// Audius fournit un catalogue mondial vivant avec recherche, tendances et
-// streaming de previews. Plusieurs discovery providers sont essayés pour
-// rester robuste si un point d'accès est momentanément indisponible.
-const AUDIO_DISCOVERY_HOSTS = [
-  "https://discoveryprovider.audius.co",
-  "https://discoveryprovider2.audius.co",
-  "https://api.audius.co",
-];
-
-const getAudiusArtwork = (artwork) => {
-  if (!artwork) return "";
-  if (typeof artwork === "string") return artwork;
-  return artwork["480x480"] || artwork["150x150"] || artwork["1000x1000"] || artwork["原图"] || "";
-};
-
-const getAudiusCategory = (track) => {
-  const genre = String(track?.genre || "").toLowerCase();
-  if (genre.includes("afro") || genre.includes("amapiano") || genre.includes("dancehall")) return "afro";
-  if (genre.includes("lofi") || genre.includes("chill") || genre.includes("ambient")) return "lofi";
-  if (genre.includes("pop") || genre.includes("hip hop") || genre.includes("r&b") || genre.includes("rap")) return "tiktok";
-  return "all";
-};
-
-const mapAudiusTrack = (track, host, categoryOverride) => {
-  const id = String(track?.id || track?.track_id || "");
-  if (!id) return null;
-  const title = String(track?.title || "Sans titre").trim();
-  const artist = String(track?.user?.name || track?.user?.handle || track?.artist || "Artiste indépendant").trim();
-  const durationSeconds = Number(track?.duration);
-  const durationMs = Number.isFinite(durationSeconds) ? Math.max(30000, durationSeconds * 1000) : 30000;
-  return {
-    id: `audius-${id}`,
-    title,
-    artist,
-    artwork: getAudiusArtwork(track?.artwork),
-    previewUrl: `${host}/v1/tracks/${encodeURIComponent(id)}/stream?app_name=BeautyBook`,
-    durationMs,
-    source: "audius",
-    category: categoryOverride || getAudiusCategory(track),
-  };
-};
-
 const dedupeTracks = (tracks) => {
   const seen = new Set();
   return tracks.filter(Boolean).filter((track) => {
@@ -82,21 +41,6 @@ const dedupeTracks = (tracks) => {
     seen.add(key);
     return true;
   });
-};
-
-const fetchAudius = async (path) => {
-  let lastError = null;
-  for (const host of AUDIO_DISCOVERY_HOSTS) {
-    try {
-      const response = await fetch(`${host}${path}`);
-      if (!response.ok) throw new Error(`Audius ${response.status}`);
-      const payload = await response.json();
-      return { host, tracks: Array.isArray(payload?.data) ? payload.data : [] };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error("Audius indisponible");
 };
 
 function Slider({ label, min, max, step = 1, value, fmtv, onChange }) {
@@ -142,6 +86,7 @@ export default function SoundLibrary({
   const [featuredTracks, setFeaturedTracks] = useState([]);
   const [loadingFeatured, setLoadingFeatured] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [catalogError, setCatalogError] = useState("");
   const [onlineResults, setOnlineResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -153,63 +98,19 @@ export default function SoundLibrary({
   const searchDebounceRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Audius est la source principale pour les nouveautés mondiales et les
-  // recherches en direct. iTunes reste un repli de previews autorisées pour
-  // garder la bibliothèque utilisable même si Audius est indisponible.
+  // Le catalogue passe par le backend BeautyBook. Le fournisseur peut évoluer
+  // sans exposer de clé, de CORS tiers ou de détail technique dans l'app.
   const loadGlobalRecentTracks = useCallback(async () => {
     setLoadingFeatured(true);
-    const discoveryTerms = [
-      "afrobeats",
-      "amapiano",
-      "pop",
-      "latin",
-      "k-pop",
-      "francophone",
-      "dancehall",
-      "lofi chill",
-    ];
+    setCatalogError("");
     try {
-      const [audiusResponses, appleResponses] = await Promise.all([
-        Promise.allSettled([
-          fetchAudius("/v1/tracks/trending?limit=100&app_name=BeautyBook"),
-          ...discoveryTerms.map((term) => fetchAudius(`/v1/tracks/search?query=${encodeURIComponent(term)}&limit=50&app_name=BeautyBook`)),
-        ]),
-        Promise.allSettled(discoveryTerms.map((term) =>
-          fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=50`)
-            .then((res) => res.ok ? res.json() : { results: [] })
-        )),
-      ]);
-
-      const audiusTracks = [];
-      audiusResponses.forEach((response) => {
-        if (response.status !== "fulfilled") return;
-        response.value.tracks.forEach((tr) => {
-          const mapped = mapAudiusTrack(tr, response.value.host);
-          if (mapped) audiusTracks.push(mapped);
-        });
-      });
-
-      const appleTracks = [];
-      appleResponses.forEach((response) => {
-        if (response.status !== "fulfilled") return;
-        (response.value?.results || []).forEach((tr) => {
-          if (!tr.previewUrl) return;
-          appleTracks.push({
-            id: "it-" + tr.trackId,
-            title: tr.trackName || "Sans titre",
-            artist: tr.artistName || "Artiste",
-            artwork: tr.artworkUrl100 || tr.artworkUrl60,
-            previewUrl: tr.previewUrl,
-            durationMs: tr.trackTimeMillis || 30000,
-            source: "global-recent",
-            category: "tiktok",
-          });
-        });
-      });
-      setFeaturedTracks(dedupeTracks([...audiusTracks, ...appleTracks]));
-      setLastUpdated(new Date());
+      const payload=await apiClient.get('/music/trending?limit=160');
+      setFeaturedTracks(dedupeTracks(payload?.tracks || []));
+      setLastUpdated(payload?.updatedAt ? new Date(payload.updatedAt) : new Date());
     } catch (err) {
-      console.warn("[SoundLibrary] Impossible d'actualiser la sélection mondiale:", err);
+      console.warn("[SoundLibrary] Catalogue indisponible:",err);
+      setCatalogError("Les nouveautés ne peuvent pas être actualisées. La sélection BeautyBook reste disponible.");
+      setFeaturedTracks([]);
     } finally {
       setLoadingFeatured(false);
     }
@@ -239,33 +140,8 @@ export default function SoundLibrary({
 
     setSearching(true);
     try {
-      const [audiusResponse, appleResponse] = await Promise.allSettled([
-        fetchAudius(`/v1/tracks/search?query=${encodeURIComponent(term)}&limit=100&app_name=BeautyBook`),
-        fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=200`)
-          .then((res) => res.ok ? res.json() : { results: [] }),
-      ]);
-
-      const tracks = [];
-      if (audiusResponse.status === "fulfilled") {
-        audiusResponse.value.tracks.forEach((tr) => {
-          const mapped = mapAudiusTrack(tr, audiusResponse.value.host);
-          if (mapped) tracks.push(mapped);
-        });
-      }
-      if (appleResponse.status === "fulfilled") {
-        (appleResponse.value?.results || [])
-          .filter((tr) => Boolean(tr.previewUrl))
-          .forEach((tr) => tracks.push({
-            id: "it-" + tr.trackId,
-            title: tr.trackName || "Sans titre",
-            artist: tr.artistName || "Artiste",
-            artwork: tr.artworkUrl100 || tr.artworkUrl60,
-            previewUrl: tr.previewUrl,
-            durationMs: tr.trackTimeMillis || 30000,
-            source: "global",
-          }));
-      }
-      setOnlineResults(dedupeTracks(tracks));
+      const payload=await apiClient.get(`/music/search?q=${encodeURIComponent(term)}&limit=120`);
+      setOnlineResults(dedupeTracks(payload?.tracks || []));
     } catch (err) {
       console.warn("[SoundLibrary] Erreur recherche en ligne:", err);
     } finally {
@@ -445,7 +321,7 @@ export default function SoundLibrary({
                 if (suggestItems.length > 0) setShowSuggestDropdown(true);
               }}
               placeholder="Rechercher un titre, un artiste, une musique…"
-              className="flex-1 bg-transparent text-[13px] font-bold outline-none"
+              className="flex-1 bg-transparent text-[16px] font-bold outline-none sm:text-[14px]"
               style={{ color: TXT }}
               autoComplete="off"
               autoCorrect="off"
@@ -563,6 +439,12 @@ export default function SoundLibrary({
 
       {/* ── Liste des morceaux ── */}
       <div className="flex-1 overflow-y-auto px-4 py-2">
+        {catalogError && !q && (
+          <div role="status" className="mb-3 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-3 text-[12px] font-semibold text-amber-800">
+            <Radio className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{catalogError}</span>
+          </div>
+        )}
         {/* Morceau actuellement appliqué */}
         {current && (
           <div className="mb-3 p-3.5 rounded-2xl shadow-sm" style={{ background: CARD, border: `1px solid ${BORDER}` }}>

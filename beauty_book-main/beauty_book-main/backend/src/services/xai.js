@@ -96,16 +96,20 @@ function cleanChatMessages(messages) {
         ? message.role
         : 'user';
       let content = '';
-      if (typeof message?.content === 'string') content = message.content;
-      else if (Array.isArray(message?.content)) {
-        content = message.content
-          .filter((part) => part?.type === 'text' && typeof part.text === 'string')
-          .map((part) => part.text)
-          .join('\n');
+      if (typeof message?.content === 'string') content = message.content.slice(0, 4000);
+      else if (Array.isArray(message?.content) && role === 'user') {
+        content = message.content.slice(0, 6).map((part) => {
+          if (part?.type === 'text' && typeof part.text === 'string') return { type:'text', text:part.text.slice(0,4000) };
+          const url = part?.type === 'image_url' ? part.image_url?.url : '';
+          if (typeof url === 'string' && (/^https:\/\//.test(url) || /^data:image\/(jpeg|png|webp);base64,/.test(url))) {
+            return { type:'image_url', image_url:{ url, detail:part.image_url?.detail || 'high' } };
+          }
+          return null;
+        }).filter(Boolean);
       }
-      return { role, content: content.slice(0, 4000) };
+      return { role, content };
     })
-    .filter((message) => message.content.trim());
+    .filter((message) => Array.isArray(message.content) ? message.content.length : message.content.trim());
 }
 
 const CHAT_TOOL_DEFS = [

@@ -60,11 +60,46 @@ function falKey() {
   return key;
 }
 
+async function deepseekSpeech(text) {
+  const key=String(process.env.DEEPSEEK_API_KEY || '').trim();
+  assert(key,503,'AI_NOT_CONFIGURED','Le service vocal est momentanément indisponible.');
+  const value=String(text || '').trim();
+  assert(value && value.length<=4096,400,'INVALID_SPEECH','Le texte vocal est invalide.');
+  let response;
+  try {
+    response=await fetch('https://api.deepseek.com/v1/tools/tts',{
+      method:'POST',
+      headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
+      body:JSON.stringify({text:value,voice_id:process.env.DEEPSEEK_TTS_VOICE || 'stella',format:'wav',filter_markdown:true}),
+      signal:AbortSignal.timeout(90000),
+    });
+  } catch { throw new ServerlessError(502,'TTS_UNAVAILABLE','Le service vocal ne répond pas.'); }
+  assert(response.ok,response.status===429?429:502,'TTS_PROVIDER_ERROR','La réponse vocale n’a pas pu être générée.');
+  const audio=Buffer.from(await response.arrayBuffer());
+  assert(audio.length>44,502,'EMPTY_AUDIO','La réponse vocale est vide.');
+  return audio;
+}
+
 async function authenticate(req) {
   const authHeader = String(req.headers?.authorization || '');
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   assert(token, 401, 'AUTH_REQUIRED', 'Connectez-vous pour lancer une simulation.');
-  const { url, anonKey } = supabaseConfig();
+  const configured = supabaseConfig();
+  let url = configured.url;
+  let anonKey = configured.anonKey;
+  // Un ancien SUPABASE_URL Netlify ne doit pas invalider une session créée par
+  // le projet réellement embarqué dans le front. Le JWT reste accepté
+  // uniquement si son issuer correspond à l'un des projets explicitement
+  // configurés dans Netlify.
+  try {
+    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    const issuerUrl = normalizeSupabaseUrl(String(claims?.iss || '').replace(/\/auth\/v1$/, ''));
+    const publicUrl = normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL || '');
+    if (issuerUrl && publicUrl && issuerUrl === publicUrl) {
+      url = publicUrl;
+      anonKey = String(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || configured.anonKey);
+    }
+  } catch { /* le service Supabase donnera la réponse d'authentification */ }
   let response;
   try {
     response = await fetch(`${url}/auth/v1/user`, {
@@ -343,8 +378,8 @@ export async function serverlessApiHandler(req, res) {
 
     if (req.method === 'GET' && path === '/api/capabilities') {
       return res.status(200).json({
-        ai: Boolean(process.env.FAL_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY),
-        speech: Boolean(process.env.OPENAI_API_KEY),
+        ai: Boolean(process.env.FAL_KEY || process.env.DEEPSEEK_API_KEY || process.env.XAI_API_KEY || process.env.OPENAI_API_KEY),
+        speech: Boolean(process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY),
         images: Boolean(process.env.FAL_KEY || process.env.OPENAI_API_KEY),
         phone: false,
         social: false,
@@ -373,6 +408,12 @@ export async function serverlessApiHandler(req, res) {
     }
 
     const user = await authenticate(req);
+
+    if(req.method==='POST' && (path==='/api/ai/tts' || path==='/api/ai/voicebox-speak')) {
+      const audio=await deepseekSpeech(jsonBody(req).text);
+      res.setHeader('Content-Type','audio/wav');
+      return res.status(200).send(audio);
+    }
 
     if (req.method === 'POST' && (path === '/api/ai/try-on' || path === '/api/ai/simulate-hairstyle')) {
       const key = String(req.headers?.['idempotency-key'] || '');

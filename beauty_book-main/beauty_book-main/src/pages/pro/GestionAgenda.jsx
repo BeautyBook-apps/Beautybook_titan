@@ -7,7 +7,6 @@ import { creditClientFidelite, creditProFidelite } from '@/lib/fideliteClient';
 import {
   notifyReservationConfirmed,
   notifyReservationCancelled,
-  notifyNewReservation,
 } from '@/lib/notificationService';
 
 function emailToDisplayName(email) {
@@ -26,11 +25,11 @@ import {
 } from "@/lib/bookingCodes";
 import QrScannerModal from "@/components/booking/QrScannerModal";
 import {
-  Plus, X, Search, ChevronRight, Lightbulb, Rocket,
+  Plus, X, Search, ChevronRight, Rocket,
   Scissors, Users, Clock, Megaphone, TrendingUp, UserPlus,
-  MoreVertical, Calendar, CheckCircle, ArrowLeft, Phone,
-  Mail, Download, ChevronLeft, ChevronDown, Star, MapPin,
-  AlertCircle, Loader2, KeyRound, Shield, XCircle, Pencil, Save,
+  Calendar, CheckCircle, ArrowLeft,
+  Mail, Download, ChevronLeft, ChevronDown,
+  Loader2, KeyRound, Shield, XCircle, Pencil, Save,
   ScanLine
 } from "lucide-react";
 import { format, addDays, startOfWeek, isSameDay, parseISO } from "date-fns";
@@ -39,6 +38,7 @@ import { summarizeHours, hasHoursData, applyNightMode } from "@/lib/hours";
 import ShowcasePhotoStep from "@/components/showcase/ShowcasePhotoStep";
 import RdvShowcaseManager from "@/components/showcase/RdvShowcaseManager";
 import ReservationClientInfo from "@/components/reservation/ReservationClientInfo";
+import { getReservationTime } from "@/lib/reservationTime";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function buildWeek(baseDate) {
@@ -82,7 +82,7 @@ function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
 
   const [editing, setEditing] = useState(false);
   const [editDate, setEditDate] = useState(rdv.date || "");
-  const [editTime, setEditTime] = useState(rdv.time || rdv.time_slot || "");
+  const [editTime, setEditTime] = useState(getReservationTime(rdv));
   const [editAddress, setEditAddress] = useState(rdv.salon_address || "");
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -167,7 +167,7 @@ function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
     try {
       const serviceName = rdv.service_name || rdv.service || "votre rendez-vous";
       const date = rdv.date || "";
-      const time = rdv.time || rdv.time_slot || "";
+      const time = getReservationTime(rdv);
       const proDisplayName = rdv.pro_name || rdv.salon_name || proEmail;
       if (status === "confirme") {
         await notifyReservationConfirmed({
@@ -311,7 +311,7 @@ function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
             {rdv.status !== "termine" && rdv.status !== "annule" && (
               editing ? (
                 <>
-                  <button onClick={() => { setEditing(false); setEditDate(rdv.date || ""); setEditTime(rdv.time || rdv.time_slot || ""); setEditAddress(rdv.salon_address || ""); }}
+                  <button onClick={() => { setEditing(false); setEditDate(rdv.date || ""); setEditTime(getReservationTime(rdv)); setEditAddress(rdv.salon_address || ""); }}
                     className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
                     <X className="w-4 h-4 text-gray-500" />
                   </button>
@@ -407,7 +407,7 @@ function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
               <input type="time" value={editTime} onChange={e => setEditTime(e.target.value)}
                 className="w-full text-[15px] font-black text-gray-900 bg-white border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-primary" />
             ) : (
-              <p className="text-[15px] font-black text-gray-900">{rdv.time || rdv.time_slot}</p>
+              <p className="text-[15px] font-black text-gray-900">{getReservationTime(rdv) || "Heure à confirmer"}</p>
             )}
           </div>
         </div>
@@ -644,6 +644,10 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
   const [searchService, setSearchService] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showClientForm,setShowClientForm]=useState(false);
+  const [creatingClient,setCreatingClient]=useState(false);
+  const [clientError,setClientError]=useState("");
+  const [newAppointmentClient,setNewAppointmentClient]=useState({name:"",email:"",phone:""});
   const [form, setForm] = useState({
     client: null,
     service: null,
@@ -662,18 +666,17 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
         // Also fetch Client table to get real names
         entities.Client.filter({ pro_email: proEmail }, "-created_at", 500)
           .then(clientRows => {
-            const nameLookup = {};
-            (clientRows || []).forEach(c => {
-              if (c.email && c.name) nameLookup[c.email] = c.name;
-            });
             const seen = {};
+            (clientRows || []).forEach(c => {
+              if(c.email) seen[c.email]={email:c.email,name:c.name || emailToDisplayName(c.email),phone:c.phone || ""};
+            });
             reservations.forEach(r => {
-              if (!seen[r.client_email]) {
-                seen[r.client_email] = {
-                  email: r.client_email,
-                  name: nameLookup[r.client_email] || r.client_name || emailToDisplayName(r.client_email),
-                };
-              }
+              if(!r.client_email)return;
+              seen[r.client_email]={
+                email:r.client_email,
+                name:seen[r.client_email]?.name || r.client_name || emailToDisplayName(r.client_email),
+                phone:seen[r.client_email]?.phone || r.client_phone || "",
+              };
             });
             setClients(Object.values(seen));
             mergePageCache(mKey, { clients: Object.values(seen) });
@@ -706,6 +709,31 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
     s.title?.toLowerCase().includes(searchService.toLowerCase())
   );
 
+  const createAppointmentClient=async()=>{
+    const name=newAppointmentClient.name.trim();
+    const email=newAppointmentClient.email.trim().toLowerCase();
+    const phone=newAppointmentClient.phone.trim();
+    setClientError("");
+    if(!name) return setClientError("Renseignez le nom complet du client.");
+    if(!/^\S+@\S+\.\S+$/.test(email)) return setClientError("Renseignez une adresse e-mail valide.");
+    setCreatingClient(true);
+    try{
+      const existing=clients.find(client=>client.email?.toLowerCase()===email);
+      const client=existing || await entities.Client.create({pro_email:proEmail,name,email,phone,source:"agenda",total_spent:0,total_rdv:0});
+      const normalized={id:client?.id || crypto.randomUUID(),name,email,phone};
+      const next=existing ? clients.map(item=>item.email?.toLowerCase()===email?{...item,...normalized}:item) : [normalized,...clients];
+      setClients(next);
+      mergePageCache(mKey,{clients:next});
+      setForm(current=>({...current,client:normalized}));
+      setNewAppointmentClient({name:"",email:"",phone:""});
+      setShowClientForm(false);
+      setStep(2);
+    }catch(error){
+      console.error('[NouveauRdv] Client creation failed:',error);
+      setClientError("Le client n’a pas pu être enregistré. Réessayez.");
+    }finally{setCreatingClient(false);}
+  };
+
   const handleConfirm = async () => {
     if (!form.client || !form.service || !form.date || !form.time) return;
     setSaving(true);
@@ -713,6 +741,7 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
       pro_email: proEmail,
       pro_name: form.service.pro_email,
       client_email: form.client.email,
+      client_name: form.client.name,
       client_phone: form.client.phone || "",
       service_id: form.service.id,
       service_name: form.service.title,
@@ -793,18 +822,24 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
                   value={searchClient}
                   onChange={e => setSearchClient(e.target.value)}
                   placeholder="Nom ou email du client…"
-                  className="flex-1 bg-transparent text-[13px] text-gray-700 outline-none"
+                  className="flex-1 bg-transparent text-[16px] text-gray-700 outline-none sm:text-[14px]"
                 />
               </div>
-              {/* Nouveau client manuel */}
-              {searchClient && !filteredClients.find(c => c.email === searchClient) && (
-                <button
-                  onClick={() => { setForm(f => ({ ...f, client: { name: searchClient, email: searchClient } })); setStep(2); }}
-                  className="w-full flex items-center gap-3 bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3.5 mb-2 active:scale-[0.98] transition-all"
-                >
-                  <UserPlus className="w-5 h-5 text-primary shrink-0" />
-                  <span className="text-[13px] font-black text-primary">Ajouter "{searchClient}" comme nouveau client</span>
-                </button>
+              <button type="button" onClick={()=>{setShowClientForm(value=>!value);setClientError("");}}
+                className="mb-3 flex min-h-12 w-full items-center justify-between rounded-2xl border border-orange-200 bg-orange-50 px-4 text-left active:bg-orange-100">
+                <span className="flex items-center gap-3 text-[13px] font-black text-primary"><UserPlus className="h-5 w-5"/>Ajouter un nouveau client</span>
+                <ChevronDown className={`h-4 w-4 text-primary transition-transform ${showClientForm?'rotate-180':''}`}/>
+              </button>
+              {showClientForm&&(
+                <div className="mb-4 space-y-3 rounded-3xl border border-orange-100 bg-[#fffaf6] p-4">
+                  <div><label className="mb-1.5 block text-[11px] font-black uppercase tracking-wider text-gray-500">Nom complet</label><input value={newAppointmentClient.name} onChange={event=>setNewAppointmentClient(value=>({...value,name:event.target.value}))} className="min-h-12 w-full rounded-2xl border border-gray-200 bg-white px-4 text-[16px] outline-none focus:border-primary" placeholder="Ex. Aïcha Martin"/></div>
+                  <div><label className="mb-1.5 block text-[11px] font-black uppercase tracking-wider text-gray-500">E-mail</label><input type="email" value={newAppointmentClient.email} onChange={event=>setNewAppointmentClient(value=>({...value,email:event.target.value}))} className="min-h-12 w-full rounded-2xl border border-gray-200 bg-white px-4 text-[16px] outline-none focus:border-primary" placeholder="client@email.com"/></div>
+                  <div><label className="mb-1.5 block text-[11px] font-black uppercase tracking-wider text-gray-500">Téléphone <span className="normal-case text-gray-400">(facultatif)</span></label><input type="tel" value={newAppointmentClient.phone} onChange={event=>setNewAppointmentClient(value=>({...value,phone:event.target.value}))} className="min-h-12 w-full rounded-2xl border border-gray-200 bg-white px-4 text-[16px] outline-none focus:border-primary" placeholder="06 00 00 00 00"/></div>
+                  {clientError&&<p role="alert" className="text-[12px] font-bold text-red-600">{clientError}</p>}
+                  <button type="button" disabled={creatingClient} onClick={createAppointmentClient} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-[13px] font-black text-white shadow-lg shadow-orange-200 disabled:opacity-60">
+                    {creatingClient?<Loader2 className="h-4 w-4 animate-spin"/>:<UserPlus className="h-4 w-4"/>}{creatingClient?"Enregistrement…":"Enregistrer et continuer"}
+                  </button>
+                </div>
               )}
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {filteredClients.length === 0 && !searchClient && (
@@ -955,7 +990,7 @@ function PlanningTab({ proEmail, reservations, onSelectRdv }) {
   // se placent après ceux du soir, pas avant ceux du matin).
   }).sort((a, b) => {
     const mins = (r) => {
-      const t = r.time || r.time_slot || "";
+      const t = getReservationTime(r);
       const [h, m] = t.split(":").map(Number);
       if (isNaN(h)) return 0;
       const base = h * 60 + (isNaN(m) ? 0 : m);
@@ -1125,9 +1160,9 @@ function PlanningTab({ proEmail, reservations, onSelectRdv }) {
         <div className="space-y-2">
           {dayRdvs.map((rdv, idx) => {
             const isDone = rdv.status === "termine";
-            const timeStr = rdv.time || rdv.time_slot || "";
+            const timeStr = getReservationTime(rdv);
             const nextRdv = dayRdvs[idx + 1];
-            const nextTime = nextRdv ? (nextRdv.time || nextRdv.time_slot || "") : null;
+            const nextTime = nextRdv ? getReservationTime(nextRdv) : null;
 
             return (
               <div key={rdv.id}>
@@ -1262,7 +1297,7 @@ function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, aut
         if (status === "confirme") {
           await notifyReservationConfirmed({
             clientEmail: rdv.client_email, serviceName, date,
-            time: rdv.time || rdv.time_slot || "", proName: proDisplayName,
+            time: getReservationTime(rdv), proName: proDisplayName,
           });
         } else if (status === "annule") {
           await notifyReservationCancelled({
@@ -1361,7 +1396,7 @@ function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, aut
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div>
                     <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-0.5">Heure</p>
-                    <p className="text-[14px] font-black text-gray-900">{r.time || r.time_slot}</p>
+                    <p className="text-[14px] font-black text-gray-900">{getReservationTime(r) || "À confirmer"}</p>
                   </div>
                   <div>
                     <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-0.5">Durée & Prix</p>
@@ -1577,7 +1612,7 @@ function CrmTab({ reservations, proEmail }) {
                 <p className="text-[14px] font-black text-gray-900">{r.service_name}</p>
                 <SourceBadge source={r.source} />
               </div>
-              <p className="text-[11px] text-gray-400 font-medium capitalize">{r.date ? format(parseISO(r.date), "EEEE d MMMM", { locale: fr }) : ""} • {r.time || r.time_slot}</p>
+              <p className="text-[11px] text-gray-400 font-medium capitalize">{r.date ? format(parseISO(r.date), "EEEE d MMMM", { locale: fr }) : ""} • {getReservationTime(r) || "heure à confirmer"}</p>
             </div>
             <div className="text-right">
               <p className="text-[14px] font-black text-primary">{r.total_price || r.service_price}€</p>
@@ -1880,7 +1915,7 @@ export default function GestionAgenda() {
                   clientEmail: newRdv.client_email,
                   serviceName: newRdv.service_name || "Rendez-vous",
                   date: newRdv.date || "",
-                  time: newRdv.time || newRdv.time_slot || "",
+                  time: getReservationTime(newRdv),
                   proName: newRdv.salon_name || newRdv.pro_name || proEmail,
                 });
               } catch (e) { console.error("Auto-accept notification error:", e); }
@@ -1912,7 +1947,7 @@ export default function GestionAgenda() {
                   clientEmail: rdv.client_email,
                   serviceName: rdv.service_name || "Rendez-vous",
                   date: rdv.date || "",
-                  time: rdv.time || rdv.time_slot || "",
+                  time: getReservationTime(rdv),
                   proName: rdv.salon_name || rdv.pro_name || proEmail,
                 });
               } catch (e) { console.error("Auto-accept poll notify error:", e); }
@@ -1947,7 +1982,7 @@ export default function GestionAgenda() {
               clientEmail: rdv.client_email,
               serviceName: rdv.service_name || "Rendez-vous",
               date: rdv.date || "",
-              time: rdv.time || rdv.time_slot || "",
+              time: getReservationTime(rdv),
               proName: rdv.salon_name || rdv.pro_name || proEmail,
             });
           } catch (e) { console.error("Auto-accept notify error:", e); }
@@ -1959,7 +1994,7 @@ export default function GestionAgenda() {
   const demandesCount = reservations.filter(r => r.status === "en_attente").length;
   const nextUpcoming = [...reservations]
     .filter(r => ["en_attente", "confirme"].includes(r.status))
-    .sort((a, b) => `${a.date || ""}T${a.time || a.time_slot || "00:00"}`.localeCompare(`${b.date || ""}T${b.time || b.time_slot || "00:00"}`))[0] || null;
+    .sort((a, b) => `${a.date || ""}T${getReservationTime(a) || "23:59"}`.localeCompare(`${b.date || ""}T${getReservationTime(b) || "23:59"}`))[0] || null;
 
   const TABS = [
     { id: "planning", label: "PLANNING" },

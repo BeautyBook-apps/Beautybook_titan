@@ -4,13 +4,22 @@
 
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://vimusrczrjvefsbljtmf.supabase.co';
-const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpbXVzcmN6cmp2ZWZzYmxqdG1mIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MTk4ODUwOSwiZXhwIjoyMDk3NTY0NTA5fQ.tZZQe1H7ZkWkv53ytqzQGDs7AJIzpQO3JArntrwMKqU';
-const ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpbXVzcmN6cmp2ZWZzYmxqdG1mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE5ODg1MDksImV4cCI6MjA5NzU2NDUwOX0.2fSiqWfYKs3fadwRkS9Nvdq9b9JqnsmtMTHg-wN5m6k';
+function normalizeSupabaseUrl(raw) {
+  try { const parsed=new URL(String(raw || '').trim()); return `${parsed.protocol}//${parsed.host}`; }
+  catch { return String(raw || '').trim().replace(/\/+$/,''); }
+}
 
-const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false }
-});
+const SUPABASE_URL = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+const SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const ANON_KEY = String(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+function serverConfigError() {
+  return !SUPABASE_URL || !SERVICE_ROLE_KEY || !ANON_KEY;
+}
+
+function adminClient() {
+  return createClient(SUPABASE_URL,SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+}
 
 function timeToMin(t) {
   const [h, m] = (t || '00:00').split(':').map(Number);
@@ -67,6 +76,9 @@ export const handler = async (event) => {
   }
 
   try {
+    if(serverConfigError()) {
+      return {statusCode:503,headers:corsHeaders,body:JSON.stringify({error:'Le service de réservation est momentanément indisponible.',code:'BACKEND_NOT_CONFIGURED'})};
+    }
     // Authenticate user via their JWT token
     const authHeader = event.headers.authorization || event.headers.Authorization || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
@@ -75,7 +87,18 @@ export const handler = async (event) => {
     }
 
     // Verify user JWT with anon client
-    const supabaseUser = createClient(SUPABASE_URL, ANON_KEY, {
+    let authUrl=SUPABASE_URL;
+    let authKey=ANON_KEY;
+    try {
+      const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
+      const issuerUrl=normalizeSupabaseUrl(String(claims?.iss || '').replace(/\/auth\/v1$/,''));
+      const publicUrl=normalizeSupabaseUrl(process.env.VITE_SUPABASE_URL || '');
+      if(issuerUrl && publicUrl && issuerUrl===publicUrl) {
+        authUrl=publicUrl;
+        authKey=String(process.env.VITE_SUPABASE_ANON_KEY || ANON_KEY).trim();
+      }
+    } catch { /* Supabase validera le jeton */ }
+    const supabaseUser = createClient(authUrl, authKey, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: { headers: { Authorization: `Bearer ${token}` } }
     });
@@ -84,6 +107,7 @@ export const handler = async (event) => {
       return { statusCode: 401, headers: corsHeaders, body: JSON.stringify({ error: 'Session invalide. Reconnectez-vous.' }) };
     }
 
+    const supabaseAdmin=adminClient();
     const payload = JSON.parse(event.body || '{}');
     const {
       pro_email, pro_name, service_name, service_id, service_price,
@@ -169,6 +193,7 @@ export const handler = async (event) => {
         service_name,
         service_price,
         date,
+        time: time_slot,
         time_slot,
         end_time_slot: endSlot,
         duration_min: dur,

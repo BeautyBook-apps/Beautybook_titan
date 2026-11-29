@@ -1,7 +1,7 @@
 // ─── Proxy du service IA pour le chatbot (DeepSeek / xAI) ─────────────────────
 import { getSalonServices, getAvailableSlots } from './_lib/salonData.js';
 
-const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY || 'sk-8943d0f4ce254f0fa9b92bd0121a3474';
+const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
 
 function cleanMessages(messages) {
   if (!Array.isArray(messages)) return [];
@@ -30,6 +30,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée.' });
+  if (!DEEPSEEK_KEY) return res.status(503).json({error:'Le service IA est momentanément indisponible.',code:'AI_NOT_CONFIGURED'});
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }

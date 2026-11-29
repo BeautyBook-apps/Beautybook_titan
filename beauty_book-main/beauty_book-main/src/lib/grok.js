@@ -1,15 +1,10 @@
-// ─── Client IA BeautyBook — DeepSeek & Grok (xAI) ──────────────────────────────
-// Clé API DeepSeek par défaut : sk-8943d0f4ce254f0fa9b92bd0121a3474
-// Fonctionne en local et sur Netlify (via fonction serverless et repli direct sécurisé).
+// ─── Client IA BeautyBook ─────────────────────────────────────────────────────
+// Toutes les requêtes passent par le serveur. Aucune clé fournisseur ne doit
+// être incluse dans le bundle navigateur.
 import { recordChatUsage } from './apiUsage';
 
 const LS_AGENT_ID = 'bb_grok_agent_id';
 export const DEFAULT_AGENT_ID = 'agent_xGMVEL6cEMKtWzG8';
-
-export const DEEPSEEK_API_KEY = (
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_DEEPSEEK_API_KEY) ||
-  'sk-8943d0f4ce254f0fa9b92bd0121a3474'
-);
 
 export function getGrokAgentId() {
   try {
@@ -24,74 +19,6 @@ export function setGrokAgentId(id) {
     if (id) localStorage.setItem(LS_AGENT_ID, id);
     else localStorage.removeItem(LS_AGENT_ID);
   } catch { /* stockage indisponible */ }
-}
-
-/** Nettoie et formate les messages pour l'API DeepSeek / Grok */
-function sanitizeMessages(messages, systemPrompt) {
-  const result = [];
-  if (systemPrompt && typeof systemPrompt === 'string' && systemPrompt.trim()) {
-    result.push({ role: 'system', content: systemPrompt.trim() });
-  }
-
-  if (Array.isArray(messages)) {
-    for (const m of messages) {
-      if (!m) continue;
-      const role = m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'user';
-      let content = '';
-      if (typeof m.content === 'string') {
-        content = m.content;
-      } else if (Array.isArray(m.content)) {
-        content = m.content
-          .filter(p => p && (p.type === 'text' || typeof p.text === 'string'))
-          .map(p => p.text || '')
-          .join('\n');
-      } else if (m.content != null) {
-        content = String(m.content);
-      }
-      if (content.trim()) {
-        result.push({ role, content });
-      }
-    }
-  }
-  return result;
-}
-
-/**
- * Appel direct côté navigateur vers l'API DeepSeek (avec support CORS natif).
- * Utilisé en repli garanti pour que l'IA ne bloque JAMAIS sur 500 sur Netlify ou en local.
- */
-async function callDeepSeekDirect(messages, opts = {}) {
-  const sanitized = sanitizeMessages(messages, opts.system);
-  if (sanitized.length === 0) throw new Error("Aucun message à traiter.");
-
-  const payload = {
-    model: opts.model && opts.model.includes('deepseek') ? opts.model : 'deepseek-chat',
-    messages: sanitized,
-    max_tokens: Math.min(Math.max(parseInt(opts.max_tokens, 10) || 800, 50), 3000),
-    temperature: opts.temperature ?? 0.7,
-  };
-
-  const res = await fetch('https://api.deepseek.com/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${DEEPSEEK_API_KEY}`,
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(60000),
-  });
-
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    const msg = errorData?.error?.message || `Erreur DeepSeek (${res.status})`;
-    throw new Error(msg);
-  }
-
-  const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content || '';
-  if (!content.trim()) throw new Error('Réponse IA vide.');
-
-  return { content, usage: data?.usage, model: data?.model || 'deepseek-chat' };
 }
 
 /**
@@ -116,45 +43,14 @@ export async function grokChat(messages, opts = {}) {
     body.tool_context = { pro_email: opts.salonEmail };
   }
 
-  let data = null;
-  let useFallback = false;
-
-  // 1. Essai via endpoint serverless (/api/deepseek-chat ou /api/xai-chat)
-  try {
-    const endpoint = '/api/deepseek-chat';
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45000),
-    }).catch(async () => {
-      // Repli sur /api/xai-chat
-      return fetch('/api/xai-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(45000),
-      });
-    });
-
-    if (res && res.ok) {
-      data = await res.json();
-    } else {
-      useFallback = true;
-    }
-  } catch {
-    useFallback = true;
-  }
-
-  // 2. Repli direct DeepSeek si le serveur proxy est indisponible ou renvoie 500
-  if (useFallback || !data?.content) {
-    try {
-      data = await callDeepSeekDirect(messages, opts);
-    } catch (directErr) {
-      console.warn('[DeepSeek AI] Direct call fallback failed:', directErr);
-      throw directErr;
-    }
-  }
+  const res = await fetch('/api/xai-chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || 'Le service IA est momentanément indisponible.');
 
   const content = (data && data.content) || '';
   if (!content.trim()) throw new Error('Réponse IA vide.');
