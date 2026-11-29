@@ -44,6 +44,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/reservations"
+  to = "/.netlify/functions/create-reservation"
+  status = 200
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"
   status = 200

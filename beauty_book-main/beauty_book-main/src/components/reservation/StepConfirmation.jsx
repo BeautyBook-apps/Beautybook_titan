@@ -926,58 +926,28 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
         res = await apiClient.callFunction('createReservation', payload);
       } catch (apiError) {
         // Do not bypass backend validation (opening hours, availability, etc.).
-        // Direct Supabase is only a fallback when the API itself is unavailable.
+        // For 4xx errors (validation, auth, conflict), re-throw immediately.
         if (apiError?.status > 0 && apiError.status < 500) throw apiError;
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error('Connectez-vous pour confirmer la réservation.');
-        const { data: reservation, error: reservationError } = await supabase.from('Reservation').insert({
-          client_email: user.email,
-          client_name: user.user_metadata?.full_name || '',
-          pro_email: payload.pro_email,
-          pro_name: payload.pro_name,
-          service_id: payload.service_id,
-          service_name: payload.service_name,
-          service_price: payload.service_price,
-          date: payload.date,
-          time_slot: payload.time_slot,
-          duration_min: payload.duration_min,
-          end_time_slot: (() => {
-            const [hours, minutes] = payload.time_slot.split(':').map(Number);
-            const end = hours * 60 + minutes + payload.duration_min;
-            return `${String(Math.floor(end / 60) % 24).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
-          })(),
-          persons: payload.persons,
-          total_price: payload.total_price,
-          addons: payload.addons,
-          night_surcharge: payload.night_surcharge,
-          transport_fee: payload.transport_fee,
-          transport_distance_km: payload.transport_distance_km,
-          service_location: payload.service_location,
-          client_address: payload.client_address,
-          client_postal_code: payload.client_postal_code,
-          client_city: payload.client_city,
-          client_latitude: payload.client_latitude,
-          client_longitude: payload.client_longitude,
-          seat_number: payload.seat_number,
-          acompte_amount: payload.payment_type === 'acompte' ? acompteAmount : 0,
-          notes: payload.notes,
-          custom_answers: payload.custom_answers,
-          custom_answer_labels: payload.custom_answer_labels,
-          payment_type: payload.payment_type,
-          payment_status: payOnSite ? 'non_paye' : (payload.payment_type === 'acompte' ? 'acompte_paye' : 'paye'),
-          status: 'en_attente',
-          salon_name: payload.salon_name,
-          salon_address: payload.salon_address,
-          crg_code: payload.crg_code,
-          booking_code: payload.booking_code,
-          source: payload.source,
-          created_by_id: user.id,
-        }).select().single();
-        if (reservationError) {
-          console.error('[Reservation] Supabase insert failed:', reservationError.code, reservationError.message, reservationError.details, reservationError.hint);
-          throw new Error(reservationError.message || apiError.message);
+        // Backend unreachable (500/network): call the Netlify serverless function
+        // which uses the service_role key and bypasses Supabase RLS entirely.
+        console.warn('[Reservation] Backend unavailable, calling Netlify fallback:', apiError?.message);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) throw new Error('Connectez-vous pour confirmer la réservation.');
+        const netlifyRes = await fetch('/api/reservations', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(60000),
+        });
+        const netlifyBody = await netlifyRes.json().catch(() => ({}));
+        if (!netlifyRes.ok) {
+          console.error('[Reservation] Netlify fallback error:', netlifyRes.status, netlifyBody);
+          throw new Error(netlifyBody?.error || apiError?.message || 'Erreur lors de la création de la réservation.');
         }
-        res = { data: { reservation } };
+        res = { data: netlifyBody };
       }
 
       // Générer l'ICS côté frontend (toujours, même si le backend n'en retourne pas)
