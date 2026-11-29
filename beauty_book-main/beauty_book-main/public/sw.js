@@ -1,4 +1,4 @@
-const CACHE_NAME='beautybook-static-v12';
+const CACHE_NAME='beautybook-static-v14';
 const development=['localhost','127.0.0.1','[::1]'].includes(self.location.hostname);
 self.addEventListener('install',event=>{event.waitUntil((development?Promise.resolve():caches.open(CACHE_NAME).then(cache=>cache.add('/index.html'))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(names=>Promise.all(names.filter(name=>name.startsWith('beautybook-')&&(development||name!==CACHE_NAME)).map(name=>caches.delete(name)))).then(()=>self.clients.claim()));});

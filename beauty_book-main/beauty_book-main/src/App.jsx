@@ -14,29 +14,33 @@ import { LocationProvider } from '@/contexts/LocationContext';
 import { CallManager } from '@/components/call/CallManager';
 
 // Appliquer la config apparence depuis la BDD au démarrage
-entities.AppConfig.filter({ key: "appearance_config" }, "-created_at", 50).then(rows => {
-  if (!rows[0]?.value) return;
-  const { fontId, sizeId } = rows[0].value;
-  const FONTS = {
-    "plus-jakarta": { import: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap", css: "'Plus Jakarta Sans', sans-serif" },
-    "inter": { import: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap", css: "'Inter', sans-serif" },
-    "poppins": { import: "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap", css: "'Poppins', sans-serif" },
-    "nunito": { import: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap", css: "'Nunito', sans-serif" },
-    "dm-sans": { import: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap", css: "'DM Sans', sans-serif" },
-    "outfit": { import: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap", css: "'Outfit', sans-serif" },
-  };
-  const SIZES = { sm: 0.9, md: 1, lg: 1.1, xl: 1.2 };
-  const font = FONTS[fontId];
-  if (font) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet"; link.href = font.import;
-    document.head.appendChild(link);
-    document.documentElement.style.setProperty("--font-display", font.css);
-  }
-  if (sizeId && SIZES[sizeId]) {
-    document.documentElement.style.fontSize = `${SIZES[sizeId] * 16}px`;
-  }
-}).catch(() => {});
+try {
+  entities?.AppConfig?.filter({ key: "appearance_config" }, "-created_at", 50).then(rows => {
+    if (!rows?.[0]?.value) return;
+    const { fontId, sizeId } = rows[0].value;
+    const FONTS = {
+      "plus-jakarta": { import: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap", css: "'Plus Jakarta Sans', sans-serif" },
+      "inter": { import: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap", css: "'Inter', sans-serif" },
+      "poppins": { import: "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap", css: "'Poppins', sans-serif" },
+      "nunito": { import: "https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap", css: "'Nunito', sans-serif" },
+      "dm-sans": { import: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap", css: "'DM Sans', sans-serif" },
+      "outfit": { import: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap", css: "'Outfit', sans-serif" },
+    };
+    const SIZES = { sm: 0.9, md: 1, lg: 1.1, xl: 1.2 };
+    const font = FONTS[fontId];
+    if (font) {
+      const link = document.createElement("link");
+      link.rel = "stylesheet"; link.href = font.import;
+      document.head.appendChild(link);
+      document.documentElement.style.setProperty("--font-display", font.css);
+    }
+    if (sizeId && SIZES[sizeId]) {
+      document.documentElement.style.fontSize = `${SIZES[sizeId] * 16}px`;
+    }
+  }).catch(() => {});
+} catch (e) {
+  console.warn('[App] Appearance config error:', e);
+}
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import AppShell from '@/components/layout/AppShell';
 import LoadingScreen from '@/components/layout/LoadingScreen';

@@ -4,6 +4,10 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[functions]
+  node_bundler = "esbuild"
+  included_files = ["shared/**"]
+
 [[redirects]]
   from = "/api/voice-key"
   to = "/.netlify/functions/voice-key"
@@ -22,6 +26,11 @@
 [[redirects]]
   from = "/api/shopify-products"
   to = "/.netlify/functions/shopify-products"
+  status = 200
+
+[[redirects]]
+  from = "/api/shopify-checkout"
+  to = "/.netlify/functions/shopify-checkout"
   status = 200
 
 [[redirects]]

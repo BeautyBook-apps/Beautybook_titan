@@ -11,37 +11,75 @@
     <meta name="theme-color" content="#ffffff" id="theme-color-meta" />
     <title>BeautyBook</title>
     <script>
-      // Recover development even if an old offline worker cached React itself.
-      if (['localhost','127.0.0.1','[::1]'].includes(location.hostname) &&
-          'serviceWorker' in navigator && navigator.serviceWorker.controller &&
-          !sessionStorage.getItem('bb-cache-repair-v11')) {
-        sessionStorage.setItem('bb-cache-repair-v11','1');
-        Promise.all([
-          navigator.serviceWorker.getRegistrations().then(items => Promise.all(items.filter(r =>
-            new URL(r.active?.scriptURL || location.href).pathname === '/sw.js'
-          ).map(r => r.unregister()))),
-          caches.keys().then(names => Promise.all(names.filter(n => n.startsWith('beautybook-')).map(n => caches.delete(n))))
-        ]).then(() => location.reload()).catch(() => {});
+      // Récupération automatique si un ancien service worker a mis en cache une version périmée
+      if ('serviceWorker' in navigator && !sessionStorage.getItem('bb-sw-check-v14')) {
+        sessionStorage.setItem('bb-sw-check-v14', '1');
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(r) { r.update(); });
+        }).catch(function() {});
       }
     </script>
     <script>
-    (function() {
-      var isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (isDark) document.documentElement.classList.add('dark');
-      function updateThemeColor(dark) {
-        var meta = document.getElementById('theme-color-meta');
-        if (meta) meta.setAttribute('content', dark ? '#131926' : '#ffffff');
-      }
-      updateThemeColor(isDark);
-      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
-        document.documentElement.classList.toggle('dark', e.matches);
-        updateThemeColor(e.matches);
+      (function() {
+        var isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (isDark) document.documentElement.classList.add('dark');
+        function updateThemeColor(dark) {
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', dark ? '#131926' : '#ffffff');
+        }
+        updateThemeColor(isDark);
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+          document.documentElement.classList.toggle('dark', e.matches);
+          updateThemeColor(e.matches);
+        });
+      })();
+    </script>
+    <script>
+      // Filet de sécurité en cas d'erreur bloquante de chargement
+      window.addEventListener('error', function(e) {
+        var root = document.getElementById('root');
+        if (root && root.querySelector('.bb-initial-loader')) {
+          root.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:24px;text-align:center;font-family:system-ui,-apple-system,sans-serif;background:#fff;">' +
+            '<div style="font-size:44px;margin-bottom:16px;">✨</div>' +
+            '<h1 style="font-size:18px;font-weight:800;color:#111827;margin-bottom:8px;">Chargement de BeautyBook</h1>' +
+            '<p style="font-size:13px;color:#6b7280;margin-bottom:20px;max-width:320px;">Une mise à jour de l’application est disponible. Cliquez sur le bouton pour rafraîchir l’affichage.</p>' +
+            '<button onclick="localStorage.clear();sessionStorage.clear();if(\'serviceWorker\' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(s){s.unregister();});});}location.reload(true);" style="background:linear-gradient(135deg,#ff6b00,#ff8800);color:#fff;border:none;padding:12px 28px;border-radius:9999px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 10px 25px rgba(255,107,0,0.25);">Actualiser l’application</button>' +
+          '</div>';
+        }
       });
-    })();
-  </script>
-</head>
+    </script>
+    <style>
+      .bb-initial-loader {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        background: #ffffff;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .bb-loader-spinner {
+        width: 44px;
+        height: 44px;
+        border: 3.5px solid #ffedd5;
+        border-top-color: #ff6b00;
+        border-radius: 50%;
+        animation: bb-spin 0.8s linear infinite;
+        margin-bottom: 16px;
+      }
+      @keyframes bb-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+  </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="bb-initial-loader">
+        <div class="bb-loader-spinner"></div>
+        <div style="font-weight: 800; font-size: 14px; color: #111827; letter-spacing: -0.01em;">BeautyBook</div>
+        <div style="font-size: 11px; color: #9ca3af; margin-top: 4px;">Chargement en cours…</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
