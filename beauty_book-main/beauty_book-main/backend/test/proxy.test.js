@@ -7,6 +7,7 @@ import {toNetlify} from '../../netlify/functions/_adapter.js';
 import netlifyApi from '../../netlify/functions/api.js';
 import engagementStats from '../../netlify/functions/engagement-stats.js';
 import shopifyProducts from '../../netlify/functions/shopify-products.js';
+import shopifyCheckout from '../../netlify/functions/shopify-checkout.js';
 function response(){return {headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(b){this.body=b;return this;},send(b){this.body=b;return this;}};}
 for(const [name,proxy] of [['root',root],['nested',nested]])test(name+' proxy preserves query, signed bytes and response failure status',async()=>{
  const oldFetch=globalThis.fetch,oldBase=process.env.BEAUTYBOOK_BACKEND_URL;
@@ -62,7 +63,33 @@ test('netlify functions support v2 Request/Response and normalize function rewri
   const shopRes=await shopifyProducts(new Request('https://beautybook.netlify.app/api/shopify-products',{method:'GET'}));
   assert.equal(shopRes instanceof Response,true);
   assert.equal(shopRes.status,503);
+  const checkoutRes=await shopifyCheckout(new Request('https://beautybook.netlify.app/api/shopify-checkout',{method:'GET'}));
+  assert.equal(checkoutRes instanceof Response,true);
+  assert.equal(checkoutRes.status,405);
  }finally{globalThis.fetch=oldFetch;if(oldBase===undefined)delete process.env.BEAUTYBOOK_BACKEND_URL;else process.env.BEAUTYBOOK_BACKEND_URL=oldBase;}
+});
+
+test('shopify checkout validates the cart and returns only the secure checkout URL',async()=>{
+ const oldFetch=globalThis.fetch,oldDomain=process.env.SHOPIFY_DOMAIN,oldToken=process.env.SHOPIFY_STOREFRONT_TOKEN;
+ try{
+  process.env.SHOPIFY_DOMAIN='store-test.myshopify.com';
+  process.env.SHOPIFY_STOREFRONT_TOKEN='storefront-test-token';
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,'https://store-test.myshopify.com/api/2026-07/graphql.json');
+   assert.equal(options.method,'POST');
+   assert.equal(options.headers['X-Shopify-Storefront-Access-Token'],'storefront-test-token');
+   const input=JSON.parse(options.body).variables.input;
+   assert.equal(input.lines[0].merchandiseId,'gid://shopify/ProductVariant/123456');
+   return Response.json({data:{cartCreate:{cart:{id:'gid://shopify/Cart/test?key=secret',checkoutUrl:'https://store-test.myshopify.com/cart/c/test',lines:{nodes:[{quantity:1,merchandise:{id:'gid://shopify/ProductVariant/123456',availableForSale:true}}]}},userErrors:[]}}});
+  };
+  const response=await shopifyCheckout(new Request('https://beautybook.netlify.app/api/shopify-checkout',{method:'POST',headers:{'content-type':'application/json','x-nf-client-connection-ip':'203.0.113.7'},body:JSON.stringify({variantId:'gid://shopify/ProductVariant/123456',quantity:1,countryCode:'FR'})}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{success:true,checkoutUrl:'https://store-test.myshopify.com/cart/c/test'});
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldDomain===undefined)delete process.env.SHOPIFY_DOMAIN;else process.env.SHOPIFY_DOMAIN=oldDomain;
+  if(oldToken===undefined)delete process.env.SHOPIFY_STOREFRONT_TOKEN;else process.env.SHOPIFY_STOREFRONT_TOKEN=oldToken;
+ }
 });
 
 test('netlify api works standalone without BEAUTYBOOK_BACKEND_URL for AI image jobs',async()=>{

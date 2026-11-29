@@ -28,6 +28,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/shopify-checkout"
+  to = "/.netlify/functions/shopify-checkout"
+  status = 200
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"
   status = 200

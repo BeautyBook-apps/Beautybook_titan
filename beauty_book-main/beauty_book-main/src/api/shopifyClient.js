@@ -153,10 +153,25 @@ export const fetchShopifyProducts = async (options = {}) => {
  * inventory, shipping and payment.
  */
 export const createShopifyCheckout = async ({ variantId, quantity = 1, email, countryCode, address = {} }) => {
-  if (!SHOPIFY_API) throw new Error('La boutique Shopify n’est pas configurée.');
   if (!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(String(variantId || ''))) {
     throw new Error('Variante Shopify invalide.');
   }
+
+  const checkoutInput = { variantId, quantity: Math.max(1, Number(quantity) || 1), email, countryCode, address };
+  if (import.meta.env.PROD && typeof window !== 'undefined') {
+    const response = await fetch('/api/shopify-checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(checkoutInput),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (response.ok && payload.checkoutUrl) return { checkoutUrl: validateCheckoutUrl(payload.checkoutUrl) };
+    if (response.status !== 404 || !SHOPIFY_API) {
+      throw new Error(payload.error || `Le paiement Shopify est indisponible (${response.status}).`);
+    }
+  }
+
+  if (!SHOPIFY_API) throw new Error('La boutique Shopify n’est pas configurée.');
 
   const query = `
     mutation CreateCart($input: CartInput!) {
@@ -200,9 +215,13 @@ export const createShopifyCheckout = async ({ variantId, quantity = 1, email, co
     throw new Error(message || 'Ce produit Shopify ne peut pas être commandé actuellement.');
   }
 
-  const checkoutUrl = new URL(cart.cart.checkoutUrl);
+  return { checkoutUrl: validateCheckoutUrl(cart.cart.checkoutUrl) };
+};
+
+function validateCheckoutUrl(rawUrl) {
+  const checkoutUrl = new URL(rawUrl);
   if (checkoutUrl.protocol !== 'https:' || !checkoutUrl.hostname.endsWith('.myshopify.com')) {
     throw new Error('Shopify a renvoyé une adresse de paiement invalide.');
   }
-  return { checkoutUrl: checkoutUrl.href };
-};
+  return checkoutUrl.href;
+}
