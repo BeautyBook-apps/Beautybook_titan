@@ -605,6 +605,8 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
   const [icsData, setIcsData] = useState(null);
   const [crgCode] = useState(() => generateCRG());
   const [bookingCode] = useState(() => generateBookingCode());
+  const [confirmedBookingCode, setConfirmedBookingCode] = useState(bookingCode);
+  const submitInFlightRef = useRef(false);
   const [editingLieu, setEditingLieu] = useState(false);
   const [customAddress, setCustomAddress] = useState("");
   const [customPostalCode, setCustomPostalCode] = useState("");
@@ -901,6 +903,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
       payment_type: pType,
       crg_code: crgCode,
       booking_code: bookingCode,
+      idempotency_key: bookingCode,
       notes: clientNotes || "",
       custom_answers: booking.customAnswers || {},
       custom_answer_labels: questionLabels || {},
@@ -910,13 +913,15 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
   };
 
   const handleConfirmAndBook = async (method = "card") => {
+    if (submitInFlightRef.current || saving) return;
     if (!bookingTime) {
       setError("Choisissez une heure de rendez-vous avant de confirmer.");
       return;
     }
+    submitInFlightRef.current = true;
     const payOnSite = method === "onsite";
     setSaving(true);
-    setPaid(true);
+    setPaid(false);
     setError(null);
     try {
       // ── Sauvegarder la réservation via l'API Backend ──────────────────────
@@ -938,6 +943,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${session.access_token}`,
+            'Idempotency-Key': bookingCode,
           },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(60000),
@@ -949,6 +955,10 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
         }
         res = { data: netlifyBody };
       }
+
+      const createdReservation = res?.data?.reservation || res?.reservation || null;
+      setConfirmedBookingCode(createdReservation?.booking_code || bookingCode);
+      setPaid(true);
 
       // Générer l'ICS côté frontend (toujours, même si le backend n'en retourne pas)
       const pad = (n) => String(n).padStart(2, "0");
@@ -1029,6 +1039,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
       const msg = err?.message || "Erreur lors de la réservation. Veuillez réessayer.";
       setError(msg);
     } finally {
+      submitInFlightRef.current = false;
       setSaving(false);
     }
   };
@@ -1039,7 +1050,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
         totalPrice={totalPrice}
         icsData={icsData}
         crgCode={crgCode}
-        bookingCode={bookingCode}
+        bookingCode={confirmedBookingCode}
         paymentMode={paymentMode}
         acompteAmount={acompteAmount}
         payMethod={payMethod}

@@ -1,4 +1,12 @@
 import { supabaseAdmin } from '../config/supabase.js';
+import {
+  generateServerBookingCode,
+  isDuringBreak,
+  isWithinOpeningHours,
+  normalizeBreaks,
+  resolveEffectiveOpening,
+  sameReservationIntent,
+} from '../../../shared/reservationPolicy.js';
 
 function timeToMin(t) {
   const [h, m] = (t || "00:00").split(":").map(Number);
@@ -14,29 +22,6 @@ function addMinutes(t, mins) {
 
 function overlaps(startA, endA, startB, endB) {
   return timeToMin(startA) < timeToMin(endB) && timeToMin(endA) > timeToMin(startB);
-}
-
-function isWithinOpeningHours(date, timeSlot, ouverture) {
-  if (!ouverture || Object.keys(ouverture).length === 0) return true;
-  const days = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
-  const dow = new Date(date).getDay();
-  const dayKey = days[dow];
-  const d = ouverture[dayKey];
-  if (!d || !d.open) return false;
-  const slotMin = timeToMin(timeSlot);
-  const startMin = timeToMin(d.start || "00:00");
-  const endMin = timeToMin(d.end || "23:59");
-  return slotMin >= startMin && slotMin < endMin;
-}
-
-function isDuringBreak(timeSlot, pauses) {
-  if (!pauses || pauses.length === 0) return false;
-  const slotMin = timeToMin(timeSlot);
-  return pauses.some(p => {
-    const pStart = timeToMin(p.start || "00:00");
-    const pEnd = timeToMin(p.end || "00:00");
-    return slotMin >= pStart && slotMin < pEnd;
-  });
 }
 
 function generateICS({ summary, description, location, dtStart, dtEnd, uid }) {
@@ -95,6 +80,20 @@ export const createReservation = async (req, res) => {
 
     const dur = duration_min || 60;
     const endSlot = addMinutes(time_slot, dur);
+    const intent = { pro_email, service_id, service_name, date, time_slot };
+    let effectiveBookingCode = booking_code || generateServerBookingCode();
+
+    if (booking_code) {
+      const { data: existingByCode } = await supabaseAdmin
+        .from('Reservation')
+        .select('*')
+        .eq('booking_code', booking_code)
+        .maybeSingle();
+      if (sameReservationIntent(existingByCode, intent, user)) {
+        return res.status(200).json({ reservation: existingByCode, success: true, idempotent: true });
+      }
+      if (existingByCode) effectiveBookingCode = generateServerBookingCode();
+    }
 
     // Fetch pro profile
     const { data: profilResults, error: profilError } = await supabaseAdmin
@@ -106,14 +105,14 @@ export const createReservation = async (req, res) => {
 
     const profil = profilResults?.[0];
     const seatsTotal = profil?.seats_count || 1;
-    const ouverture = profil?.ouverture || {};
-    const pauses = profil?.pauses || [];
+    const ouverture = resolveEffectiveOpening(profil);
+    const pauses = normalizeBreaks(profil?.pauses);
 
-    if (!isWithinOpeningHours(date, time_slot, ouverture)) {
+    if (!isWithinOpeningHours({ date, timeSlot: time_slot, durationMinutes: dur, opening: ouverture })) {
       return res.status(409).json({ error: "Ce créneau est en dehors des horaires d'ouverture du professionnel." });
     }
 
-    if (isDuringBreak(time_slot, pauses)) {
+    if (isDuringBreak({ timeSlot: time_slot, durationMinutes: dur, breaks: pauses })) {
       return res.status(409).json({ error: "Ce créneau est pendant une pause du professionnel." });
     }
 
@@ -142,16 +141,16 @@ export const createReservation = async (req, res) => {
     const paymentStatus = payment_type === "surplace" ? "non_paye" : payment_type === "acompte" ? "acompte_paye" : "paye";
     const reservationStatus = "en_attente";
 
-    // Create reservation
-    const { data: reservation, error: reservationError } = await supabaseAdmin
-      .from('Reservation')
-      .insert({
+    // Create reservation. Retrying the same mobile request returns the existing
+    // booking instead of leaking a database unique-constraint error.
+    const insertReservation = (code) => supabaseAdmin.from('Reservation').insert({
         client_email: user.email,
         pro_email,
         pro_name,
         service_name,
         service_price,
         date,
+        time: time_slot,
         time_slot,
         end_time_slot: endSlot,
         duration_min: dur,
@@ -163,7 +162,7 @@ export const createReservation = async (req, res) => {
         acompte_amount: acompteAmount,
         night_surcharge: Number(night_surcharge) || 0,
         seat_number: seat_number == null ? null : String(seat_number),
-        booking_code,
+        booking_code: code,
         crg_code,
         service_location,
          client_name: userProfile?.full_name || user.user_metadata?.full_name || "",
@@ -183,13 +182,27 @@ export const createReservation = async (req, res) => {
         status: reservationStatus,
         source: "app",
         created_by_id: user.id,
-      })
-      .select()
-      .single();
+      }).select().single();
+
+    let { data: reservation, error: reservationError } = await insertReservation(effectiveBookingCode);
+    if (reservationError?.code === '23505' && String(reservationError?.message || '').includes('booking_code')) {
+      const { data: existingByCode } = await supabaseAdmin
+        .from('Reservation')
+        .select('*')
+        .eq('booking_code', effectiveBookingCode)
+        .maybeSingle();
+      if (sameReservationIntent(existingByCode, intent, user)) {
+        reservation = existingByCode;
+        reservationError = null;
+      } else {
+        effectiveBookingCode = generateServerBookingCode();
+        ({ data: reservation, error: reservationError } = await insertReservation(effectiveBookingCode));
+      }
+    }
 
     if (reservationError) {
       console.error(reservationError);
-      return res.status(500).json({ error: "Erreur lors de la création de la réservation" });
+      return res.status(500).json({ error: "La réservation n’a pas pu être enregistrée. Réessayez dans quelques instants." });
     }
 
     // Generate ICS
@@ -225,7 +238,7 @@ export const createReservation = async (req, res) => {
     const gcalLink = `https://calendar.google.com/calendar/render?${gcalParams.toString()}`;
 
     // Create notifications
-    await supabaseAdmin.from('Notification').insert([
+    const { error: notificationError } = await supabaseAdmin.from('Notification').insert([
       {
         user_email: user.email,
         type: "reservation",
@@ -244,6 +257,9 @@ export const createReservation = async (req, res) => {
         read: false,
       }
     ]);
+    if (notificationError) {
+      console.warn('[createReservation] Notification insert warning:', notificationError.message);
+    }
 
     return res.status(201).json({
       reservation,

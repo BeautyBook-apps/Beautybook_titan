@@ -3,6 +3,14 @@
 // Called as a fallback when the Express backend is unavailable (local dev / Netlify deploy).
 
 import { createClient } from '@supabase/supabase-js';
+import {
+  generateServerBookingCode,
+  isDuringBreak,
+  isWithinOpeningHours,
+  normalizeBreaks,
+  resolveEffectiveOpening,
+  sameReservationIntent,
+} from '../../shared/reservationPolicy.js';
 
 function normalizeSupabaseUrl(raw) {
   try { const parsed=new URL(String(raw || '').trim()); return `${parsed.protocol}//${parsed.host}`; }
@@ -37,34 +45,11 @@ function overlaps(startA, endA, startB, endB) {
   return timeToMin(startA) < timeToMin(endB) && timeToMin(endA) > timeToMin(startB);
 }
 
-function isWithinOpeningHours(date, timeSlot, ouverture) {
-  if (!ouverture || Object.keys(ouverture).length === 0) return true;
-  const days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-  const dow = new Date(date).getDay();
-  const dayKey = days[dow];
-  const d = ouverture[dayKey];
-  if (!d || !d.open) return false;
-  const slotMin = timeToMin(timeSlot);
-  const startMin = timeToMin(d.start || '00:00');
-  const endMin = timeToMin(d.end || '23:59');
-  return slotMin >= startMin && slotMin < endMin;
-}
-
-function isDuringBreak(timeSlot, pauses) {
-  if (!pauses || pauses.length === 0) return false;
-  const slotMin = timeToMin(timeSlot);
-  return pauses.some(p => {
-    const pStart = timeToMin(p.start || '00:00');
-    const pEnd = timeToMin(p.end || '00:00');
-    return slotMin >= pStart && slotMin < pEnd;
-  });
-}
-
 export const handler = async (event) => {
   const origin = event.headers.origin || event.headers.Origin || '*';
   const corsHeaders = {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
 
@@ -125,24 +110,44 @@ export const handler = async (event) => {
 
     const dur = duration_min || 60;
     const endSlot = addMinutes(time_slot, dur);
+    const intent = { pro_email, service_id, service_name, date, time_slot };
+    let effectiveBookingCode = booking_code || generateServerBookingCode();
+
+    // A mobile network can lose the successful response and retry the same request.
+    // Returning the reservation already created makes confirmation idempotent.
+    if (booking_code) {
+      const { data: existingByCode } = await supabaseAdmin
+        .from('Reservation')
+        .select('*')
+        .eq('booking_code', booking_code)
+        .maybeSingle();
+      if (sameReservationIntent(existingByCode, intent, user)) {
+        return {
+          statusCode: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ success: true, reservation: existingByCode, idempotent: true }),
+        };
+      }
+      if (existingByCode) effectiveBookingCode = generateServerBookingCode();
+    }
 
     // Fetch pro profile for opening hours & seat check
     const { data: profilResults } = await supabaseAdmin
       .from('ProfilPro')
-      .select('ouverture, pauses, seats_count')
+      .select('*')
       .eq('user_email', pro_email)
       .order('created_at', { ascending: false })
       .limit(1);
 
     const profil = profilResults?.[0];
     const seatsTotal = profil?.seats_count || 1;
-    const ouverture = profil?.ouverture || {};
-    const pauses = profil?.pauses || [];
+    const ouverture = resolveEffectiveOpening(profil);
+    const pauses = normalizeBreaks(profil?.pauses);
 
-    if (!isWithinOpeningHours(date, time_slot, ouverture)) {
+    if (!isWithinOpeningHours({ date, timeSlot: time_slot, durationMinutes: dur, opening: ouverture })) {
       return { statusCode: 409, headers: corsHeaders, body: JSON.stringify({ error: "Ce créneau est en dehors des horaires d'ouverture du professionnel." }) };
     }
-    if (isDuringBreak(time_slot, pauses)) {
+    if (isDuringBreak({ timeSlot: time_slot, durationMinutes: dur, breaks: pauses })) {
       return { statusCode: 409, headers: corsHeaders, body: JSON.stringify({ error: 'Ce créneau est pendant une pause du professionnel.' }) };
     }
 
@@ -181,10 +186,9 @@ export const handler = async (event) => {
     const computedPaymentStatus = payment_status || (payment_type === 'surplace' ? 'non_paye' : payment_type === 'acompte' ? 'acompte_paye' : 'paye');
     const acompteAmt = acompte_amount != null ? acompte_amount : (payment_type === 'acompte' ? Math.round(total_price * 0.3 * 100) / 100 : 0);
 
-    // Insert with service_role (bypasses RLS)
-    const { data: reservation, error: reservationError } = await supabaseAdmin
-      .from('Reservation')
-      .insert({
+    // Insert with service_role (bypasses RLS). One retry handles the extremely
+    // unlikely case where a display code collides with another reservation.
+    const insertReservation = (code) => supabaseAdmin.from('Reservation').insert({
         client_email: user.email,
         client_name: clientName,
         pro_email,
@@ -205,7 +209,7 @@ export const handler = async (event) => {
         acompte_amount: acompteAmt,
         night_surcharge: Number(night_surcharge) || 0,
         seat_number: seat_number == null ? null : String(seat_number),
-        booking_code: booking_code || null,
+        booking_code: code,
         crg_code: crg_code || null,
         service_location,
         client_address: client_address || null,
@@ -224,13 +228,28 @@ export const handler = async (event) => {
         status: 'en_attente',
         source: source || 'app',
         created_by_id: user.id,
-      })
-      .select()
-      .single();
+      }).select().single();
+
+    let { data: reservation, error: reservationError } = await insertReservation(effectiveBookingCode);
+
+    if (reservationError?.code === '23505' && String(reservationError?.message || '').includes('booking_code')) {
+      const { data: existingByCode } = await supabaseAdmin
+        .from('Reservation')
+        .select('*')
+        .eq('booking_code', effectiveBookingCode)
+        .maybeSingle();
+      if (sameReservationIntent(existingByCode, intent, user)) {
+        reservation = existingByCode;
+        reservationError = null;
+      } else {
+        effectiveBookingCode = generateServerBookingCode();
+        ({ data: reservation, error: reservationError } = await insertReservation(effectiveBookingCode));
+      }
+    }
 
     if (reservationError) {
       console.error('[create-reservation] Supabase insert error:', reservationError);
-      return { statusCode: 500, headers: corsHeaders, body: JSON.stringify({ error: reservationError.message || 'Erreur lors de la création de la réservation.' }) };
+      return { statusCode: 500, headers: corsHeaders, body: JSON.stringify({ error: 'La réservation n’a pas pu être enregistrée. Réessayez dans quelques instants.' }) };
     }
 
     // Send notifications (best effort)

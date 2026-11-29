@@ -1,4 +1,10 @@
 import { assert } from '../lib/errors.js';
+import {
+  isDuringBreak,
+  isWithinOpeningHours,
+  normalizeBreaks,
+  resolveEffectiveOpening,
+} from '../../../shared/reservationPolicy.js';
 
 export const ACTIVE_BOOKINGS = ['en_attente', 'confirme'];
 export const CHANNELS = ['app', 'maria', 'phone', 'website', 'social'];
@@ -66,17 +72,15 @@ export function assertBookable({ professional, services, reservations, date, tim
   const timeZone = professional.timezone || 'Europe/Paris';
   assert(`${date}T${time}` > localDateTime(now, timeZone), 409, 'PAST_BOOKING', 'Ce créneau est déjà passé.');
   const day = days[parsed.getUTCDay()];
-  const hours = professional.ouverture && Object.keys(professional.ouverture).length ? professional.ouverture : professional.horaires || {};
-  const schedule = hours[day];
-  assert(schedule?.open === true, 409, 'CLOSED', 'Le professionnel est fermé à cette date.');
-  const opening = minutes(schedule.start);
-  const closing = minutes(schedule.end);
-  assert(start >= opening && end <= closing, 409, 'OUTSIDE_OPENING_HOURS', 'La prestation doit se terminer avant la fermeture.');
-  const holidays = professional.conges || hours.conges || [];
+  const hours = resolveEffectiveOpening(professional);
+  const schedule = hours?.[day];
+  assert(schedule && schedule.open !== false && schedule.open !== 'false', 409, 'CLOSED', 'Le professionnel est fermé à cette date.');
+  assert(isWithinOpeningHours({ date, timeSlot: time, durationMinutes: quote.duration, opening: hours }), 409, 'OUTSIDE_OPENING_HOURS', 'La prestation doit se terminer avant la fermeture.');
+  const holidays = professional.conges || hours?.conges || [];
   assert(!holidays.some(holiday => date >= holiday.start && date <= (holiday.end || holiday.start)), 409, 'HOLIDAY', 'Le professionnel est en congé.');
-  const breaks = [...(professional.pauses || []).filter(pause => !pause.days || pause.days.includes(day))];
+  const breaks = [...normalizeBreaks(professional.pauses).filter(pause => !pause.days || pause.days.includes(day))];
   if (schedule.pause_start && schedule.pause_end) breaks.push({ start: schedule.pause_start, end: schedule.pause_end });
-  assert(!breaks.some(pause => overlaps(start, end, minutes(pause.start), minutes(pause.end))), 409, 'BREAK', 'Ce créneau empiète sur une pause.');
+  assert(!isDuringBreak({ timeSlot: time, durationMinutes: quote.duration, breaks }), 409, 'BREAK', 'Ce créneau empiète sur une pause.');
   const capacity = Number(professional.seats_count || 1);
   assert(Number.isInteger(capacity) && capacity > 0, 409, 'CAPACITY_INVALID', 'La capacité du professionnel doit être renseignée.');
   // Sweep line: consecutive appointments must not be summed as simultaneous occupancy.
