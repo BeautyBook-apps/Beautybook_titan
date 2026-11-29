@@ -146,8 +146,11 @@ export default function SearchSuggestionsDropdown({
       const profiles = cache?.profiles || [];
       let homeCache = {};
       try { homeCache = JSON.parse(localStorage.getItem("home_cache_v1") || "{}"); } catch {}
+      let serviceStyles = [];
+      try { serviceStyles = readPageCache("services_salons")?.styles || []; } catch {}
       const catalog = [
         ...(cache?.styles || []).map(item => ({ ...item, entityKind: "style" })),
+        ...serviceStyles.map(item => ({ ...item, entityKind: "style" })),
         ...(cache?.services || []).map(item => ({ ...item, entityKind: "service" })),
         ...(cache?.bundles || []).map(item => ({ ...item, entityKind: "bundle" })),
         ...profiles.map(item => ({ ...item, entityKind: item.type_activite === "Particulier" || item.type_pro === "particulier" ? "particulier" : "salon" })),

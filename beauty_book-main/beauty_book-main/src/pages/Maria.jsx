@@ -771,18 +771,22 @@ export default function Maria() {
     if (!clean) { setSpeaking(false); return; }
 
     try {
-      console.log('[Maria TTS] Requesting OpenAI TTS...');
       microsoftTTSAbortRef.current = new AbortController();
-      const res = await apiClient.fetch('/api/ai/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: clean, voice: 'fr-FR' }),
-        signal: microsoftTTSAbortRef.current.signal,
-      });
+      let res = null;
+      try {
+        res = await apiClient.fetch('/api/ai/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: clean, voice: 'fr-FR' }),
+          signal: microsoftTTSAbortRef.current.signal,
+        });
+      } catch { res = null; }
 
       if (!mariaMountedRef.current) return;
-
-      if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
+      if (!res || !res.ok) {
+        speakWithWebSpeech(text, msgIndex, withTyping);
+        return;
+      }
 
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

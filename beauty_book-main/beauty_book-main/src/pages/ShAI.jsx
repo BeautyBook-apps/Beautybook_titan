@@ -5,7 +5,7 @@ import { fetchShopifyProducts } from "@/api/shopifyClient";
 import { useState, useRef, useEffect, Component } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Wand2, Camera, Download,
+  ArrowLeft, ArrowRight, Wand2, Camera, ImageIcon, Download,
   Sun, Contrast, Droplets, RefreshCw, X, Heart, Search,
   ShoppingCart, Check, Sparkles, Shirt, Repeat2, Clock,
   FlipHorizontal, RotateCw

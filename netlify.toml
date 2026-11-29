@@ -34,6 +34,16 @@
   status = 200
 
 [[redirects]]
+  from = "/api/deepseek-chat"
+  to = "/.netlify/functions/deepseek-chat"
+  status = 200
+
+[[redirects]]
+  from = "/api/xai-chat"
+  to = "/.netlify/functions/deepseek-chat"
+  status = 200
+
+[[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"
   status = 200

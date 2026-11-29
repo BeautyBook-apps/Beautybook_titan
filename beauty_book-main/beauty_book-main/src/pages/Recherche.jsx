@@ -369,12 +369,21 @@ export default function Recherche() {
   // Affichage direct depuis le cache : la première peinture montre les dernières
   // données connues, jamais un écran vide ; le rafraîchissement réseau se fait
   // en arrière-plan sans vider l'affichage.
-  const [data, setData] = useCachedState("recherche_page", { profiles: [], services: [], styles: [], bundles: [] }, c => ({
-    profiles: c?.profiles || [],
-    services: c?.services || [],
-    styles: c?.styles || [],
-    bundles: c?.bundles || [],
-  }));
+  const [data, setData] = useCachedState("recherche_page", { profiles: [], services: [], styles: [], bundles: [] }, c => {
+    let fallbackStyles = c?.styles || [];
+    if (!fallbackStyles.length) {
+      try {
+        const ss = readPageCache("services_salons");
+        if (Array.isArray(ss?.styles) && ss.styles.length) fallbackStyles = ss.styles;
+      } catch {}
+    }
+    return {
+      profiles: c?.profiles || [],
+      services: c?.services || [],
+      styles: fallbackStyles,
+      bundles: c?.bundles || [],
+    };
+  });
   const [loading, setLoading] = useState(() => !readPageCache("recherche_page"));
   const [error, setError] = useState('');
   const [servicesAvailable, setServicesAvailable] = useCachedState("recherche_page", true, c => c?.servicesAvailable ?? true);
@@ -484,9 +493,13 @@ export default function Recherche() {
     });
 
     // Styles (Hairstyle inspiration catalog)
-    const matchingStyles = data.styles.filter(st => {
+    const allStyles = (data.styles && data.styles.length > 0)
+      ? data.styles
+      : (readPageCache("services_salons")?.styles || []);
+    const matchingStyles = allStyles.filter(st => {
       const matchCat = matchesCategory(st.category || st.title, category);
-      const matchQ = !query || normalizeSearch([st.title, st.category, st.description].join(' ')).includes(query);
+      const text = [st.title, st.name, st.category, st.description, st.author, st.pro_name, Array.isArray(st.tags) ? st.tags.join(' ') : st.tags].filter(Boolean).join(' ');
+      const matchQ = !query || normalizeSearch(text).includes(query);
       return matchCat && matchQ;
     });
 
@@ -515,10 +528,11 @@ export default function Recherche() {
     if (entityType === 'Styles') return categorizedResults.styles.map(item => ({ ...item, entityKind: 'style' }));
     if (entityType === 'Bundles') return categorizedResults.bundles.map(item => ({ ...item, entityKind: 'bundle' }));
 
-    // 'Tous': organize the main discovery sections. Styles remain available in their own tab.
+    // 'Tous': regrouper salons, particuliers, styles et prestations
     const combined = [];
     categorizedResults.salons.forEach(s => combined.push({ ...s, entityKind: 'salon' }));
     categorizedResults.particuliers.forEach(p => combined.push({ ...p, entityKind: 'particulier' }));
+    categorizedResults.styles.forEach(st => combined.push({ ...st, entityKind: 'style' }));
     categorizedResults.bundles.forEach(b => combined.push({ ...b, entityKind: 'bundle' }));
     categorizedResults.services.forEach(srv => combined.push({ ...srv, entityKind: 'service' }));
     return combined;

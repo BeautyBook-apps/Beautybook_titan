@@ -34,6 +34,14 @@ export default defineConfig(({ mode }) => {
     '363d294fe3d2e6454d34fb3b7e56558f'
   );
 
+  const deepseekApiKey = (
+    process.env.VITE_DEEPSEEK_API_KEY ||
+    process.env.DEEPSEEK_API_KEY ||
+    env.VITE_DEEPSEEK_API_KEY ||
+    env.DEEPSEEK_API_KEY ||
+    'sk-8943d0f4ce254f0fa9b92bd0121a3474'
+  );
+
   return {
     plugins: [react()],
     define: {
@@ -41,6 +49,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
       'import.meta.env.VITE_SHOPIFY_DOMAIN': JSON.stringify(shopifyDomain),
       'import.meta.env.VITE_SHOPIFY_STOREFRONT_TOKEN': JSON.stringify(shopifyToken),
+      'import.meta.env.VITE_DEEPSEEK_API_KEY': JSON.stringify(deepseekApiKey),
     },
     resolve: { dedupe:['react','react-dom'], alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: {

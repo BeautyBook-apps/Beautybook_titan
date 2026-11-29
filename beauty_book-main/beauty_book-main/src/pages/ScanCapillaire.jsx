@@ -14,6 +14,7 @@ import {
 import { entities, uploadFile } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { apiClient } from '@/lib/apiClient';
+import { grokChat } from '@/lib/grok';
 import { useTheme } from "@/hooks/useTheme";
 
 const HAIR_TYPES = [
@@ -1741,20 +1742,37 @@ Génère un diagnostic professionnel ultra-personnalisé en JSON :
 
       setAnalyseProgress(50);
 
-      const response = (await apiClient.callFunction('museAnalyze', {
-        module: 'scan_capillaire',
-        page: 'scan-capillaire',
-        category: 'coiffure',
-        target_area: 'cheveux et cuir chevelu visible',
-        operation: 'scan_analysis',
-        photo_url: uploadedUrl,
-        user_context: {
-          hair_type: hairTypeLabel,
-          declared_origin: origineLabel || null,
-          concerns,
-        },
-        user_prompt: prompt,
-      })).data;
+      let response = null;
+      try {
+        response = (await apiClient.callFunction('museAnalyze', {
+          module: 'scan_capillaire',
+          page: 'scan-capillaire',
+          category: 'coiffure',
+          target_area: 'cheveux et cuir chevelu visible',
+          operation: 'scan_analysis',
+          photo_url: uploadedUrl,
+          user_context: {
+            hair_type: hairTypeLabel,
+            declared_origin: origineLabel || null,
+            concerns,
+          },
+          user_prompt: prompt,
+        })).data;
+      } catch (backendErr) {
+        console.log('[ScanCapillaire] Backend non disponible, génération IA DeepSeek en cours...', backendErr);
+        try {
+          const dsReply = await grokChat([
+            { role: 'system', content: "Tu es Maria, experte capillaire IA de BeautyBook. Tu réponds UNIQUEMENT par un objet JSON valide conforme au format demandé, sans balises markdown ni texte autour." },
+            { role: 'user', content: prompt }
+          ], { max_tokens: 1800, feature: 'scan_capillaire' });
+          const jsonMatch = dsReply.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            response = JSON.parse(jsonMatch[0]);
+          }
+        } catch (dsErr) {
+          console.error('[ScanCapillaire] DeepSeek direct error:', dsErr);
+        }
+      }
 
       setAnalyseProgress(100);
       // Valider que la réponse contient bien les données attendues
@@ -1763,7 +1781,7 @@ Génère un diagnostic professionnel ultra-personnalisé en JSON :
         setResults(finalResults);
         setPhase("results");
       } else {
-        throw new Error("Réponse IA invalide");
+        throw new Error("Réponse IA non exploitable");
       }
     } catch (err) {
       console.error("Analyse error:", err);

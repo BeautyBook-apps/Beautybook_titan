@@ -407,12 +407,15 @@ export default function RendezVous() {
         const enriched = resData.map(r => ({ ...r, review_done: reviewedIds.has(r.id) || !!r.review_done }));
         setReservations(enriched);
         mergePageCache(cacheKey, { reservations: enriched });
-        const seenCalendars = JSON.parse(localStorage.getItem("bb_calendars_seen") || "[]");
-        const pendingCalendar = enriched.find(r => r.status === "confirme" && !seenCalendars.includes(r.id));
-        if (pendingCalendar) {
-          setTimeout(() => setCalendarSuggestion(pendingCalendar), 800);
-          localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenCalendars, pendingCalendar.id]));
-        }
+        // Ne jamais afficher la modal de confirmation sur simple chargement de page.
+        // Elle s'affiche une seule fois, juste après la confirmation par le professionnel en direct.
+        try {
+          const seenSet = new Set(JSON.parse(localStorage.getItem("bb_calendars_seen") || "[]"));
+          enriched.forEach(r => {
+            if (r.status === "confirme") seenSet.add(r.id);
+          });
+          localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenSet]));
+        } catch {}
         // Auto-open pourboire for termine reservations not yet reviewed
         const unreviewedTermine = enriched.find(r => r.status === "termine" && !reviewedIds.has(r.id));
         if (unreviewedTermine) {
@@ -452,7 +455,16 @@ export default function RendezVous() {
               const prevSt = prevStatusRef.current[r.id] || r.status;
               prevStatusRef.current[r.id] = freshR.status;
               if (freshR.status === "confirme" && prevSt !== "confirme") {
-                setTimeout(() => setCalendarSuggestion(freshR), 300);
+                try {
+                  const seenSet = new Set(JSON.parse(localStorage.getItem("bb_calendars_seen") || "[]"));
+                  if (!seenSet.has(freshR.id)) {
+                    seenSet.add(freshR.id);
+                    localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenSet]));
+                    setTimeout(() => setCalendarSuggestion(freshR), 300);
+                  }
+                } catch {
+                  setTimeout(() => setCalendarSuggestion(freshR), 300);
+                }
               }
               if (freshR.status === "termine" && prevSt !== "termine") {
                 setTimeout(() => {
@@ -511,7 +523,16 @@ export default function RendezVous() {
             }).catch(() => setReviewModal(newRdv));
           }
           if (newRdv.status === "confirme" && prevStatus !== "confirme") {
-            setCalendarSuggestion(newRdv);
+            try {
+              const seenSet = new Set(JSON.parse(localStorage.getItem("bb_calendars_seen") || "[]"));
+              if (!seenSet.has(newRdv.id)) {
+                seenSet.add(newRdv.id);
+                localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenSet]));
+                setCalendarSuggestion(newRdv);
+              }
+            } catch {
+              setCalendarSuggestion(newRdv);
+            }
           }
         })
         .subscribe();
@@ -758,10 +779,10 @@ export default function RendezVous() {
                   <p className="text-[11px] font-bold text-gray-500">{r.client_name}</p>
                 )}
                 <div className="flex items-center gap-3 mt-1">
-                  {(r.time_slot || r.time) && (
+                  {getReservationTime(r) && (
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3 text-gray-300" />
-                      <span className="text-[11px] font-bold text-gray-500">{r.time_slot || r.time}</span>
+                      <span className="text-[11px] font-bold text-gray-500">{getReservationTime(r)}</span>
                     </div>
                   )}
                   {r.salon_address && (
@@ -976,7 +997,7 @@ export default function RendezVous() {
                   <div>
                     <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Heure</p>
                     <p className="text-[13px] font-black text-gray-900">
-                      {getReservationTime(selectedReservation) || "—"}{selectedReservation.end_time_slot ? ` → ${selectedReservation.end_time_slot}` : ""}
+                      {getReservationTime(selectedReservation) || "Heure à convenir"}{selectedReservation.end_time_slot && getReservationTime(selectedReservation) ? ` → ${selectedReservation.end_time_slot}` : ""}
                       {selectedReservation.duration_min ? ` (${selectedReservation.duration_min} min)` : ""}
                     </p>
                   </div>
@@ -1059,7 +1080,7 @@ export default function RendezVous() {
                   href={(() => {
                     const pad = (n) => String(n).padStart(2, "0");
                     const [y, mo, d] = (selectedReservation.date || "2000-01-01").split("-").map(Number);
-                    const [sh, sm] = (getReservationTime(selectedReservation) || "00:00").split(":").map(Number);
+                    const [sh, sm] = (getReservationTime(selectedReservation) || "09:00").split(":").map(Number);
                     const endT = sh * 60 + sm + (selectedReservation.duration_min || 60);
                     const eh = Math.floor(endT / 60) % 24, em = endT % 60;
                     const fmt = (yy, mm, dd, hh, min) => `${yy}${pad(mm)}${pad(dd)}T${pad(hh)}${pad(min)}00`;
@@ -1083,7 +1104,7 @@ export default function RendezVous() {
                 {(() => {
                   const pad = (n) => String(n).padStart(2, "0");
                   const [y, mo, d] = (selectedReservation.date || "2000-01-01").split("-").map(Number);
-                  const [sh, sm] = (getReservationTime(selectedReservation) || "00:00").split(":").map(Number);
+                  const [sh, sm] = (getReservationTime(selectedReservation) || "09:00").split(":").map(Number);
                   const endT = sh * 60 + sm + (selectedReservation.duration_min || 60);
                   const eh = Math.floor(endT / 60) % 24, em = endT % 60;
                   const fmtDate = (dt) => `${dt.getFullYear()}${pad(dt.getMonth()+1)}${pad(dt.getDate())}T${pad(dt.getHours())}${pad(dt.getMinutes())}00`;

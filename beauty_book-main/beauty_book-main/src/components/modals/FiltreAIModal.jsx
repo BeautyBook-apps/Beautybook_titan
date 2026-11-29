@@ -195,6 +195,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   const simulationCta = selectedSimulation.id === 'coiffure' ? 'Générer ma coiffure' : 'Générer ma simulation';
   const compareRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
   const modalScrollRef = useRef(null);
   const simulationRunningRef = useRef(false);
   const [simulationRunning, setSimulationRunning] = useState(false);
