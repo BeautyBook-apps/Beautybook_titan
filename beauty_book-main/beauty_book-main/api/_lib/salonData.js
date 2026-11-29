@@ -17,11 +17,23 @@ function normEmail(e) {
   return String(e || '').trim().toLowerCase();
 }
 
+function normalizeSupabaseUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 let _admin = null;
 function adminClient() {
   if (_admin) return _admin;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const rawUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const url = normalizeSupabaseUrl(rawUrl);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
   _admin = createClient(url, key, { auth: { persistSession: false } });
   return _admin;

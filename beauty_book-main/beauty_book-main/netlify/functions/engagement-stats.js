@@ -8,8 +8,19 @@ function json(statusCode, body, isWebRequest = false) {
   };
 }
 
+function normalizeSupabaseUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 function supabaseRequest(table, params, serviceKey) {
-  const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const base = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '');
   const query = new URLSearchParams(params).toString();
   return fetch(`${base}/rest/v1/${table}?${query}`, {
     headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
@@ -23,7 +34,8 @@ export default async function handler(eventOrRequest) {
   const method = isWebRequest ? eventOrRequest.method : eventOrRequest.httpMethod;
   if (method !== 'POST') return json(405, { error: 'Méthode non autorisée.' }, isWebRequest);
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!process.env.SUPABASE_URL || !serviceKey) {
+  const rawUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  if (!rawUrl || !serviceKey) {
     return json(503, { error: 'Service Supabase non configuré.', code: 'BACKEND_NOT_CONFIGURED' }, isWebRequest);
   }
 

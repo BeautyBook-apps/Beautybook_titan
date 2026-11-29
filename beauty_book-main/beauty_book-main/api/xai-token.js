@@ -19,14 +19,26 @@ function rateLimited(ip) {
   return arr.length > 10;
 }
 
+function normalizeSupabaseUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 /** Vérifie le JWT Supabase et renvoie un diagnostic précis (jamais un simple « refusé »). */
 async function checkAuth(url, accessToken) {
-  const endpoint = `${String(url || '').replace(/\/$/, '')}/auth/v1/user`;
+  const cleanUrl = normalizeSupabaseUrl(url);
+  const endpoint = `${cleanUrl}/auth/v1/user`;
   let res;
   try {
     res = await fetch(endpoint, {
       headers: {
-        apikey: process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+        apikey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
         Authorization: `Bearer ${accessToken}`,
       },
       signal: AbortSignal.timeout(10000),
@@ -57,12 +69,13 @@ async function checkAuth(url, accessToken) {
 /** Clé API vocale propre au salon (rôle service, jamais exposée au client). */
 async function getSalonVoiceKey(proEmail) {
   const email = String(proEmail || '').trim().toLowerCase();
-  const url = process.env.SUPABASE_URL;
+  const rawUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const url = normalizeSupabaseUrl(rawUrl);
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!email || !url || !serviceKey) return '';
   try {
     const res = await fetch(
-      `${url.replace(/\/$/, '')}/rest/v1/salon_ai_settings?pro_email=eq.${encodeURIComponent(email)}&select=voice_api_key`,
+      `${url}/rest/v1/salon_ai_settings?pro_email=eq.${encodeURIComponent(email)}&select=voice_api_key`,
       {
         headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
         signal: AbortSignal.timeout(10000),
@@ -94,7 +107,7 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Authentification requise.', code: 'AUTH_REQUIRED' });
   }
   // Le token éphémère est minté uniquement pour le salon du professionnel connecté.
-  const auth = await checkAuth(process.env.SUPABASE_URL, accessToken);
+  const auth = await checkAuth(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL, accessToken);
   if (!auth.ok) {
     return res.status(502).json({ error: auth.message, code: auth.code });
   }

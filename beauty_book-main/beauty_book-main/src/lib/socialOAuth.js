@@ -2,11 +2,14 @@
 // Le flux : startSocialOAuth(platform) -> redirection vers la plateforme ->
 // retour sur /social-media?oauth=success|error -> parseOAuthResult() + fetchSocialConnections().
 
-import { supabase } from "@/api/supabaseClient";
+import { supabase, supabaseUrl } from "@/api/supabaseClient";
 
 const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || "https://vimusrczrjvefsbljtmf.supabase.co";
-const FUNCTION_URL = `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/social-oauth`;
+  supabaseUrl ||
+  import.meta.env.VITE_SUPABASE_URL ||
+  import.meta.env.SUPABASE_URL ||
+  "";
+const FUNCTION_URL = SUPABASE_URL ? `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/social-oauth` : "";
 
 export const OAUTH_PLATFORMS = ["instagram", "facebook", "whatsapp", "tiktok"];
 

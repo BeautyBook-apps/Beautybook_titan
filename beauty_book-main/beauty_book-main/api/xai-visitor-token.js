@@ -17,9 +17,20 @@ function rateLimited(ip) {
   return arr.length > 5; // 5 appels / 10 min / IP
 }
 
+function normalizeSupabaseUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 /** Vérifie que le salon autorise l'appel interne (vocal actif + appel_interne). */
 async function salonAllowsInternalCall(url, serviceKey, proEmail) {
-  const base = String(url || '').replace(/\/$/, '');
+  const base = normalizeSupabaseUrl(url);
   const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
   try {
     const res = await fetch(
@@ -59,7 +70,7 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: 'Trop de requêtes, réessayez dans quelques minutes.', code: 'RATE_LIMITED' });
   }
 
-  const url = process.env.SUPABASE_URL;
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
     return res.status(503).json({ error: 'Service vocal non configuré.', code: 'SERVER_MISCONFIGURED' });
