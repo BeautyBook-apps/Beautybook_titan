@@ -7,14 +7,26 @@
 //   { pro_email, access_token, action: 'save', voice_api_key } -> { ok: true }
 //   { pro_email, access_token, action: 'remove' }             -> { ok: true }
 
+function normalizeSupabaseUrl(raw) {
+  if (!raw) return '';
+  const trimmed = String(raw).trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.protocol}//${parsed.host}`;
+  } catch {
+    return trimmed.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  }
+}
+
 /** Vérifie le JWT Supabase et renvoie un diagnostic précis (jamais un simple « refusé »). */
 async function checkAuth(url, accessToken) {
-  const endpoint = `${String(url || '').replace(/\/$/, '')}/auth/v1/user`;
+  const cleanUrl = normalizeSupabaseUrl(url);
+  const endpoint = `${cleanUrl}/auth/v1/user`;
   let res;
   try {
     res = await fetch(endpoint, {
       headers: {
-        apikey: process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+        apikey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '',
         Authorization: `Bearer ${accessToken}`,
       },
       signal: AbortSignal.timeout(10000),
@@ -43,8 +55,8 @@ async function checkAuth(url, accessToken) {
 }
 
 function rest(path, serviceKey, opts = {}) {
-  const url = process.env.SUPABASE_URL || '';
-  return fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, {
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '');
+  return fetch(`${url}/rest/v1/${path}`, {
     ...opts,
     headers: {
       apikey: serviceKey,
@@ -61,7 +73,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Méthode non autorisée.' });
   }
-  const url = process.env.SUPABASE_URL;
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
     return res.status(503).json({ error: 'Service non configuré.', code: 'BACKEND_NOT_CONFIGURED' });

@@ -3,8 +3,7 @@ import { useState, useEffect } from "react";
 import { supabase } from '@/api/supabaseClient';
 import { Search, CheckCircle, XCircle, Trash2, FileText, ChevronRight, X, ExternalLink, AlertTriangle } from "lucide-react";
 
-const SERVICE_ROLE_KEY = '';
-const SUPABASE_URL = 'https://vimusrczrjvefsbljtmf.supabase.co';
+
 
 const FILTERS = ["Tous", "En attente", "Approuvés", "Refusés"];
 
@@ -129,28 +128,10 @@ export default function AdminProsRequests() {
             const { data: existing } = await supabase.from('ProfilPro').select('id').eq('user_email', demande.user_email).maybeSingle();
             if (existing?.id) {
               // Update existing record
-              await fetch(`${SUPABASE_URL}/rest/v1/ProfilPro?id=eq.${existing.id}`, {
-                method: 'PATCH',
-                headers: {
-                  'apikey': SERVICE_ROLE_KEY,
-                  'Authorization': `Bearer ${SERVICE_ROLE_KEY}`,
-                  'Content-Type': 'application/json',
-                  'Prefer': 'return=minimal',
-                },
-                body: JSON.stringify(payload),
-              });
+              await supabase.from('ProfilPro').update(payload).eq('id', existing.id);
             } else {
               // Insert new record
-              await fetch(`${SUPABASE_URL}/rest/v1/ProfilPro`, {
-                method: 'POST',
-                headers: {
-                  'apikey': SERVICE_ROLE_KEY,
-                  'Authorization': `Bearer ${SERVICE_ROLE_KEY}`,
-                  'Content-Type': 'application/json',
-                  'Prefer': 'return=minimal',
-                },
-                body: JSON.stringify(payload),
-              });
+              await supabase.from('ProfilPro').insert(payload);
             }
           } catch (e) {
             console.error('[Admin] Upsert ProfilPro error:', e);
