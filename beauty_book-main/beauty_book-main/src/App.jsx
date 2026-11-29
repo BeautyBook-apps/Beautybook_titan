@@ -145,6 +145,7 @@ const Conditions = safeLazy(() => import('@/pages/parametres/Conditions'));
 const Contactez = safeLazy(() => import('@/pages/parametres/Contactez'));
 const APropos = safeLazy(() => import('@/pages/parametres/APropos'));
 const ProduitDetail = safeLazy(() => import('@/pages/ProduitDetail'));
+const ProductPolicyDetail = safeLazy(() => import('@/pages/ProductPolicyDetail'));
 const Messages = safeLazy(() => import('@/pages/Messages'));
 const NotificationsPage = safeLazy(() => import('@/pages/Notifications'));
 const Panier = safeLazy(() => import('@/pages/Panier'));
@@ -412,6 +413,7 @@ const AuthenticatedApp = () => {
         <Route path="/parametres/politique-confidentialite" element={<PolitiqueConfidentialite />} />
         <Route path="/parametres/mes-donnees" element={<MesDonnees />} />
         <Route path="/produit" element={<ProduitDetail />} />
+        <Route path="/produit/informations/:section" element={<ProductPolicyDetail />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/panier" element={<Panier />} />

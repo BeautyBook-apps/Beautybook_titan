@@ -1,12 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/api/supabaseClient';
 
-const SUPABASE_URL = 'https://vimusrczrjvefsbljtmf.supabase.co';
-const SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpbXVzcmN6cmp2ZWZzYmxqdG1mIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MTk4ODUwOSwiZXhwIjoyMDk3NTY0NTA5fQ.tZZQe1H7ZkWkv53ytqzQGDs7AJIzpQO3JArntrwMKqU';
-
-export const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
-  auth: { autoRefreshToken: false, persistSession: false }
-});
+// Une clé service-role ne doit jamais être intégrée au bundle navigateur.
+// Les opérations autorisées passent par la session courante et les règles RLS;
+// les suppressions Auth privilégiées restent gérées par l’API serveur.
+export const supabaseAdmin = supabase;
 
 export function getDeviceId() {
   let devId = localStorage.getItem("bb_device_id");
@@ -75,14 +72,6 @@ export async function deleteAccountCompletely({ userId, email }) {
     }
   }
 
-  if (userId) {
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-    } catch (e) {
-      console.warn("[DeleteAccount] Supabase auth.admin.deleteUser warning:", e);
-    }
-  }
-
   return true;
 }
 
@@ -128,15 +117,6 @@ export async function banUserPermanently({ userId, email, deviceId, reason = "Ba
       }
     } catch (e) {
       console.warn("[BanUser] Profile update warning:", e);
-    }
-  }
-
-  if (userId) {
-    try {
-      await supabaseAdmin.auth.admin.signOut(userId);
-      await supabaseAdmin.auth.admin.deleteUser(userId);
-    } catch (e) {
-      console.warn("[BanUser] Auth revoke warning:", e);
     }
   }
 

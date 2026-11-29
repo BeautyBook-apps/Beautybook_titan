@@ -5,8 +5,12 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const supabaseUrl = 'https://grlinrqxctmiegaluupi.supabase.co';
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdybGlucnF4Y3RtaWVnYWx1dXBpIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4Mjc3NDY0MSwiZXhwIjoyMDk4MzUwNjQxfQ.YTOLV-V8FNaa0Pol9uS6FYgUuqerOvKeGUnOO0UEZTs';
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  throw new Error('Configurez SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY avant d’exécuter ce script.');
+}
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 

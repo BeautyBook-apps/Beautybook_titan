@@ -524,6 +524,14 @@ export default function VueClient({ onClose, proEmail: proEmailProp, proPhone, p
     }
     return p;
   });
+  const openOfferChat = (offer) => {
+    if (!targetEmail || !offer?.id) return;
+    const query = new URLSearchParams({
+      to: targetEmail,
+      name: proInfo?.salon_name || targetEmail,
+    });
+    navigate(`/messages?${query.toString()}`, { state: { offer } });
+  };
   // Réglages IA du salon : « appel interne » (l'agent vocal IA répond aux
   // appels dans l'application) — chargés une fois par salon visité.
   const [salonAI, setSalonAI] = useState(null);
@@ -1242,9 +1250,10 @@ export default function VueClient({ onClose, proEmail: proEmailProp, proPhone, p
 
           {/* Menu Restaurant */}
           {proInfo?.menu_restaurant?.length > 0 && (
-            <div className="px-4 mt-7">
-              <div className="mb-4 flex items-center justify-between">
-                <p className="text-[13px] font-black uppercase tracking-[.18em] text-gray-950">Menu / Carte</p>
+            <div className="px-4 mt-8">
+              <section className="overflow-hidden rounded-[30px] border border-orange-100/80 bg-gradient-to-b from-[#fff9f4] to-white shadow-[0_16px_40px_rgba(234,88,12,0.07)]">
+              <div className="flex items-center justify-between gap-3 border-b border-orange-100/70 px-4 py-4">
+                <div><p className="text-[14px] font-black uppercase tracking-[.14em] text-gray-950">Menu / Carte</p><p className="mt-1 text-[11px] font-medium text-gray-500">Plats disponibles auprès de cet établissement</p></div>
                 <DeliveryLogoButtons
                   onUber={() => {
                     const q = encodeURIComponent(proInfo?.salon_name || proAddress);
@@ -1256,23 +1265,26 @@ export default function VueClient({ onClose, proEmail: proEmailProp, proPhone, p
                   }}
                 />
               </div>
-              <div className="space-y-4">
+              <div className="space-y-2.5 p-2.5">
                 {proInfo.menu_restaurant.map((item, i) => (
                   <MenuCard key={i} item={item} onClick={() => setSelectedPlat(item)} />
                 ))}
               </div>
+              </section>
             </div>
           )}
 
           {/* Menu Bar & Boissons */}
           {proInfo?.menu_bar?.length > 0 && (
-            <div className="px-4 mt-7">
-              <p className="mb-4 text-[13px] font-black uppercase tracking-[.18em] text-gray-950">Menu Bar & Boissons</p>
-              <div className="space-y-4">
+            <div className="px-4 mt-6">
+              <section className="overflow-hidden rounded-[30px] border border-sky-100 bg-gradient-to-b from-sky-50/60 to-white shadow-[0_16px_40px_rgba(14,165,233,0.06)]">
+              <div className="border-b border-sky-100/80 px-4 py-4"><p className="text-[14px] font-black uppercase tracking-[.14em] text-gray-950">Bar & Boissons</p><p className="mt-1 text-[11px] font-medium text-gray-500">Boissons et rafraîchissements proposés</p></div>
+              <div className="space-y-2.5 p-2.5">
                 {proInfo.menu_bar.map((item, i) => (
                   <MenuCard key={i} item={item} kind="bar" onClick={() => setSelectedPlat(item)} />
                 ))}
               </div>
+              </section>
             </div>
           )}
 
@@ -1392,7 +1404,13 @@ export default function VueClient({ onClose, proEmail: proEmailProp, proPhone, p
                         Voir le détail
                       </button>
                       <button
-                        onClick={() => navigate(`/messages?to=${targetEmail}&name=${encodeURIComponent(proInfo?.salon_name || targetEmail)}&service_id=${s.id}&service=${encodeURIComponent(s.title)}&service_price=${s.price}&service_img=${encodeURIComponent(s.image_url || "")}&service_duration=${s.duration_min}`)}
+                        aria-label={`Envoyer le service ${s.title} au professionnel`}
+                        onClick={() => openOfferChat({
+                          kind: 'service', id: s.id, title: s.title,
+                          price: Number(s.price) || 0,
+                          image_url: s.image_url || s.images?.[0] || '',
+                          duration: Number(s.duration_min || s.duration) || 60,
+                        })}
                         className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center active:scale-95 transition-all border border-blue-100">
                         <MessageCircle className="w-5 h-5 text-blue-500" />
                       </button>
@@ -1434,18 +1452,36 @@ export default function VueClient({ onClose, proEmail: proEmailProp, proPhone, p
                             </span>
                           ))}
                         </div>
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2">
                             {regularTotal > 0 && <span className="text-[13px] text-gray-400 line-through">{regularTotal}€</span>}
                             <span className="text-[22px] font-black text-[#E8732A]">{b.bundle_price}€</span>
                           </div>
-                          <button onClick={(e) => {
-                            e.stopPropagation();
-                            const bundleServices = includedSvcs.map(s => ({ ...s, persons: 1 }));
-                            navigate(`/reservation?pro=${targetEmail}&bundle=${b.id}`, { state: { services: bundleServices, bundle: b } });
-                          }} className="bg-[#E8732A] text-white px-5 py-2.5 rounded-2xl text-[12px] font-black active:scale-95 transition-transform">
-                            Réserver
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label={`Envoyer le bundle ${b.name} au professionnel`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openOfferChat({
+                                  kind: 'bundle', id: b.id, title: b.name,
+                                  price: Number(b.bundle_price) || 0,
+                                  image_url: b.image_url || b.cover_url || '',
+                                  duration: includedSvcs.reduce((sum, s) => sum + (Number(s.duration_min || s.duration) || 0), 0) || null,
+                                });
+                              }}
+                              className="grid h-11 w-11 place-items-center rounded-2xl border border-blue-100 bg-blue-50 text-blue-500 active:scale-95"
+                            >
+                              <MessageCircle className="h-5 w-5" />
+                            </button>
+                            <button onClick={(e) => {
+                              e.stopPropagation();
+                              const bundleServices = includedSvcs.map(s => ({ ...s, persons: 1 }));
+                              navigate(`/reservation?pro=${targetEmail}&bundle=${b.id}`, { state: { services: bundleServices, bundle: b } });
+                            }} className="bg-[#E8732A] text-white px-4 py-3 rounded-2xl text-[12px] font-black active:scale-95 transition-transform">
+                              Réserver
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>

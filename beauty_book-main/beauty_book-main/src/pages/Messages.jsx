@@ -2,7 +2,7 @@ import BeautyImage from '@/components/ui/BeautyImage';
 import { grokChat } from '@/lib/grok';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ArrowLeft, Send, Search, MessageSquare, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Image, Smile, Users } from "lucide-react";
+import { ArrowLeft, Send, Search, MessageSquare, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Image, Users } from "lucide-react";
 import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { useAuth } from "@/lib/AuthContext";
@@ -164,33 +164,36 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
   );
 }
 
-// ── ServiceCard dans le chat ──────────────────────────────────────────────────
-function ServiceCard({ service, navigate }) {
+// ── Pièce jointe service / bundle dans le chat ───────────────────────────────
+function OfferCard({ offer, navigate }) {
+  const isBundle = offer.kind === 'bundle';
+  const route = isBundle ? `/bundle/${offer.id}` : `/service/${offer.id}`;
   return (
     <button
-      onClick={() => navigate(`/service/${service.id}`)}
+      onClick={() => navigate(route)}
       className="w-full text-left rounded-2xl overflow-hidden border border-gray-200 bg-white shadow-sm active:scale-[0.98] transition-all"
     >
-      {service.image_url ? (
+      {offer.image_url ? (
         <div className="h-32 w-full overflow-hidden">
-          <BeautyImage src={service.image_url} alt={service.title} className="w-full h-full object-cover" />
+          <BeautyImage src={offer.image_url} alt={offer.title} className="w-full h-full object-cover" />
         </div>
       ) : (
         <div className="h-32 w-full bg-gradient-to-br from-orange-50 to-orange-100 flex items-center justify-center">
-          <Scissors className="w-10 h-10 text-primary/40" />
+          {isBundle ? <Zap className="w-10 h-10 text-primary/40" /> : <Scissors className="w-10 h-10 text-primary/40" />}
         </div>
       )}
       <div className="p-3">
-        <p className="text-[13px] font-black text-gray-900">{service.title}</p>
+        <p className="text-[9px] font-black uppercase tracking-[.14em] text-primary">{isBundle ? 'Bundle joint' : 'Service joint'}</p>
+        <p className="mt-1 text-[13px] font-black text-gray-900">{offer.title}</p>
         <div className="flex items-center justify-between mt-1">
-          <div className="flex items-center gap-1 text-gray-400">
+          {offer.duration ? <div className="flex items-center gap-1 text-gray-400">
             <Clock className="w-3 h-3" />
-            <span className="text-[11px] font-medium">{service.duration} min</span>
-          </div>
-          <span className="text-[15px] font-black text-primary">{service.price}€</span>
+            <span className="text-[11px] font-medium">{offer.duration} min</span>
+          </div> : <span />}
+          <span className="text-[15px] font-black text-primary">{offer.price}€</span>
         </div>
         <div className="mt-2 flex items-center gap-1 text-primary">
-          <span className="text-[11px] font-black">Voir le service</span>
+          <span className="text-[11px] font-black">{isBundle ? 'Voir le bundle' : 'Voir le service'}</span>
           <ChevronRight className="w-3 h-3" />
         </div>
       </div>
@@ -240,7 +243,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(() => !readPageCache(chatCacheKey)?.messages?.length);
   const [sending, setSending] = useState(false);
-  const [serviceCardSent, setServiceCardSent] = useState(false);
+  const sentOfferKeyRef = useRef(null);
   const [otherTyping, setOtherTyping] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const [securityWarning, setSecurityWarning] = useState(null);
@@ -307,19 +310,33 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
 
   useEffect(() => { loadMessages(); }, [loadMessages]);
 
-  // Auto-send service card
+  // Envoi immédiat de la pièce jointe structurée ouverte depuis une offre.
   useEffect(() => {
-    if (!conversation.service || serviceCardSent) return;
-    setServiceCardSent(true);
-    supabase.from("MessageChat").insert({
-      conversation_id: conversation.conversation_id,
-      sender_email: currentUser.email,
-      receiver_email: conversation.other_email,
-      content: JSON.stringify({ type: "service_card", ...conversation.service }),
-      read: false,
-      is_read: false,
-    }).catch(e => console.error("Service card error:", e));
-  }, []);
+    const offer = conversation.offer || conversation.service;
+    if (!offer) return;
+    const offerKey = `${conversation.conversation_id}:${offer.kind || 'service'}:${offer.id}`;
+    if (sentOfferKeyRef.current === offerKey) return;
+    let cancelled = false;
+    sentOfferKeyRef.current = offerKey;
+    (async () => {
+      const { error } = await supabase.from("MessageChat").insert({
+        conversation_id: conversation.conversation_id,
+        sender_email: currentUser.email,
+        receiver_email: conversation.other_email,
+        content: JSON.stringify({ type: "offer_card", ...offer }),
+        attachment_url: offer.image_url || "",
+        read: false,
+        is_read: false,
+      });
+      if (error && !cancelled) {
+        console.error("Offer attachment error:", error);
+        sentOfferKeyRef.current = null;
+      } else if (!cancelled) {
+        await loadMessages();
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [conversation.offer, conversation.service, conversation.conversation_id, conversation.other_email, currentUser.email, loadMessages]);
 
   // Realtime
   useEffect(() => {
@@ -558,14 +575,17 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         ) : (
           messages.map((m) => {
             const isMe = m.sender_email === currentUser.email;
-            let serviceData = null;
-            try { const p = JSON.parse(m.content); if (p?.type === "service_card") serviceData = p; } catch {}
+            let offerData = null;
+            try {
+              const parsed = JSON.parse(m.content);
+              if (parsed?.type === "service_card" || parsed?.type === "offer_card") offerData = parsed;
+            } catch {}
             return (
               <div key={m.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}
                 onContextMenu={(e) => { e.preventDefault(); setContextMenu({ msgId: m.id, x: e.clientX, y: e.clientY }); }}>
                 <div className={`max-w-[78%] flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-                  {serviceData ? (
-                    <div className="w-56"><ServiceCard service={serviceData} navigate={navigate} /></div>
+                  {offerData ? (
+                    <div className="w-56"><OfferCard offer={offerData} navigate={navigate} /></div>
                   ) : (m.attachment_url || m.file_url) ? (
                     <div>
                       <BeautyImage src={m.attachment_url || m.file_url} alt="image" className="rounded-2xl max-w-full shadow-sm max-h-64 object-cover" loading="lazy" />
@@ -1161,11 +1181,15 @@ export default function Messages() {
         ).length;
         
         let lastMessage = m.content || "";
+        let isOfferAttachment = false;
         try { 
           const p = JSON.parse(m.content); 
-          if (p?.type === "service_card") lastMessage = `✂️ ${p.title} — ${p.price}€`; 
+          if (p?.type === "service_card" || p?.type === "offer_card") {
+            isOfferAttachment = true;
+            lastMessage = `${p.kind === 'bundle' ? '⚡' : '✂️'} ${p.title} — ${p.price}€`;
+          }
         } catch {}
-        if (m.attachment_url || m.file_url) lastMessage = "📷 Image";
+        if (!isOfferAttachment && (m.attachment_url || m.file_url)) lastMessage = "📷 Image";
         
         return {
           conversation_id: [user.email, otherEmail].sort().join("_"),
@@ -1215,6 +1239,13 @@ export default function Messages() {
     const servicePrice = params.get("service_price");
     const serviceImg = params.get("service_img");
     const serviceDuration = params.get("service_duration");
+    const offerFromState = location.state?.offer || null;
+    const offerKind = params.get("offer_type");
+    const offerId = params.get("offer_id");
+    const offerTitle = params.get("offer_title");
+    const offerPrice = params.get("offer_price");
+    const offerImg = params.get("offer_img");
+    const offerDuration = params.get("offer_duration");
     const readonly = params.get("readonly") === "1";
     if (toEmail && user) {
       const convId = [user.email, toEmail].sort().join("_");
@@ -1224,16 +1255,24 @@ export default function Messages() {
         other_name: toName ? decodeURIComponent(toName) : toEmail,
         other_avatar: null,
         readonly,
-        service: serviceId ? {
+        offer: offerFromState || (offerId ? {
+          kind: offerKind === 'bundle' ? 'bundle' : 'service',
+          id: offerId,
+          title: offerTitle ? decodeURIComponent(offerTitle) : "",
+          price: offerPrice ? Number(offerPrice) : 0,
+          image_url: offerImg ? decodeURIComponent(offerImg) : "",
+          duration: offerDuration ? Number(offerDuration) : null,
+        } : serviceId ? {
+          kind: 'service',
           id: serviceId,
           title: serviceTitle ? decodeURIComponent(serviceTitle) : "",
           price: servicePrice ? Number(servicePrice) : 0,
           image_url: serviceImg ? decodeURIComponent(serviceImg) : "",
           duration: serviceDuration ? Number(serviceDuration) : 60,
-        } : null,
+        } : null),
       });
     }
-  }, [location.search, user]);
+  }, [location.search, location.state, user]);
 
   const deleteConversation = async (conversationId) => {
     // Ne supprimer que les messages où l'utilisateur est sender ou receiver

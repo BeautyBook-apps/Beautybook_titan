@@ -7,12 +7,13 @@ import { supabase } from '@/api/supabaseClient';
 import {
   ArrowLeft, Share2, Heart, ShoppingCart, Star, ChevronRight,
   Truck, ChevronDown, ChevronUp, Check, ZoomIn, CreditCard, X, Wand2,
-  MessageCircle, Clock, Headphones, Package, RefreshCw, ArrowUp
+  MessageCircle, Clock, Headphones, Package, RefreshCw, ArrowUp, ShieldCheck
 } from "lucide-react";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { readPageCache, writePageCache, mergePageCache } from "@/hooks/usePageCache";
 import DetailShareSheet from "@/components/share/DetailShareSheet";
+import { buildFrenchProductDescription } from "@/lib/productDescriptionFr";
 
 function getProductViewerSession() {
   try {
@@ -168,108 +169,62 @@ function ExpandableSection({ title, children, defaultOpen = false }) {
   );
 }
 
-const DESCRIPTION_HEADINGS = [
-  "overview", "description", "features", "caractéristiques", "caracteristiques",
-  "details", "détails", "details du produit", "détails du produit",
-  "specifications", "spécifications", "materials", "matériaux", "packing list",
-  "contenu", "composition", "entretien",
-];
-
-function cleanDescriptionMarkup(value) {
-  return String(value || "")
-    .replace(/<br\s*\/?>(\s*)/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6])\s*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\r\n?/g, "\n")
-    .trim();
-}
-
-function parseProductDescription(value) {
-  let text = cleanDescriptionMarkup(value);
-  if (!text) return [];
-
-  // Place les titres connus sur leur propre ligne, même lorsqu'ils arrivent
-  // dans une description Shopify envoyée sous forme d'un seul paragraphe.
-  const headingsPattern = DESCRIPTION_HEADINGS
-    .sort((a, b) => b.length - a.length)
-    .map(title => title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|");
-  text = text.replace(
-    new RegExp(`\\b(${headingsPattern})\\s*:?\\s*`, "gi"),
-    (_, heading) => `\n§${heading.trim()}\n`,
-  );
-
-  // Sépare les propriétés qui suivent un texte continu : « Material: ... ».
-  text = text.replace(
-    /\s+(?=[A-ZÀ-Ý][A-Za-zÀ-ÿ0-9 &'()/\-]{1,40}:\s)/g,
-    "\n",
-  );
-
-  const sections = [];
-  let current = { title: "", paragraphs: [], fields: [] };
-  const pushCurrent = () => {
-    if (current.paragraphs.length || current.fields.length || current.title) {
-      sections.push(current);
-    }
-  };
-
-  text.split(/\n+/).map(line => line.trim()).filter(Boolean).forEach(line => {
-    if (line.startsWith("§")) {
-      pushCurrent();
-      current = { title: line.slice(1).trim(), paragraphs: [], fields: [] };
-      return;
-    }
-
-    const field = line.match(/^([^:]{1,45})\s*:\s*(.+)$/);
-    if (field && field[1].trim().length >= 2) {
-      current.fields.push({ label: field[1].trim(), value: field[2].trim() });
-    } else {
-      current.paragraphs.push(line);
-    }
-  });
-  pushCurrent();
-  return sections;
-}
-
-function ProductDescription({ text }) {
-  const sections = parseProductDescription(text);
-  if (sections.length === 0) {
-    return <p className="text-[13px] text-gray-500 leading-7 text-justify">Aucune description disponible.</p>;
-  }
-
+function ProductDescription({ text, product, onOpenSafety }) {
+  const content = buildFrenchProductDescription(text, product);
   return (
-    <div className="space-y-5">
-      {sections.map((section, sectionIndex) => (
-        <section key={`${section.title}-${sectionIndex}`} className="space-y-3">
-          {section.title && (
-            <div className="flex items-center gap-2">
-              <span className="w-1.5 h-5 rounded-full bg-primary shrink-0" />
-              <h3 className="text-[14px] font-black text-gray-900 tracking-tight">{section.title}</h3>
+    <section className="overflow-hidden rounded-[28px] border border-orange-100 bg-gradient-to-b from-orange-50/80 via-white to-white shadow-[0_16px_42px_rgba(234,88,12,0.08)]">
+      <div className="border-b border-orange-100/80 px-5 py-5">
+        <span className="inline-flex rounded-full bg-orange-100 px-3 py-1 text-[10px] font-black uppercase tracking-[.16em] text-orange-700">Guide produit</span>
+        <h2 className="mt-3 text-[20px] font-black tracking-[-0.03em] text-gray-950">L’essentiel à connaître</h2>
+        <p className="mt-2 text-[14px] font-medium leading-6 text-gray-600">{content.summary}</p>
+      </div>
+
+      {content.highlights.length > 0 && <div className="grid grid-cols-2 gap-2.5 p-4">
+        {content.highlights.map((item, index) => (
+          <div key={item.title} className="rounded-2xl border border-gray-100 bg-white p-3.5 shadow-[0_8px_22px_rgba(15,23,42,0.05)]">
+            <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-xl bg-orange-50 text-[11px] font-black text-primary">{String(index + 1).padStart(2, '0')}</div>
+            <h3 className="text-[12px] font-black text-gray-950">{item.title}</h3>
+            <p className="mt-1.5 text-[11px] font-medium leading-[1.55] text-gray-500">{item.text}</p>
+          </div>
+        ))}
+      </div>}
+
+      <div className="border-t border-orange-100/80 px-4 py-4">
+        <button
+          type="button"
+          onClick={onOpenSafety}
+          className="group flex min-h-20 w-full items-center gap-3 rounded-[20px] border border-emerald-100 bg-emerald-50/70 px-4 py-3.5 text-left transition-colors active:bg-emerald-100"
+        >
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white text-emerald-700 shadow-sm">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[10px] font-black uppercase tracking-[.14em] text-emerald-700">Normes et sécurité</span>
+            <span className="mt-1 block text-[12px] font-semibold leading-5 text-slate-600">Précautions, traçabilité et informations de conformité à consulter avant utilisation.</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-emerald-600 transition-transform group-active:translate-x-0.5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {content.details.length > 0 && <div className="border-t border-gray-100 px-4 py-4">
+        <p className="mb-3 px-1 text-[11px] font-black uppercase tracking-[.16em] text-gray-500">Spécifications</p>
+        <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white divide-y divide-gray-100">
+          {content.details.map(item => (
+            <div key={item.label} className="grid grid-cols-[minmax(90px,0.8fr)_1.5fr] gap-3 px-4 py-3.5">
+              <span className="text-[11px] font-black text-gray-900">{item.label}</span>
+              <span className="text-[12px] font-medium leading-5 text-gray-600 break-words">{item.value}</span>
             </div>
-          )}
-          {section.paragraphs.map((paragraph, paragraphIndex) => (
-            <p key={paragraphIndex} className="text-[13px] text-gray-600 leading-7 text-justify">
-              {paragraph}
-            </p>
           ))}
-          {section.fields.length > 0 && (
-            <div className="rounded-2xl bg-gray-50 border border-gray-100 divide-y divide-gray-200/70 overflow-hidden">
-              {section.fields.map((field, fieldIndex) => (
-                <div key={`${field.label}-${fieldIndex}`} className="px-3.5 py-3">
-                  <p className="text-[11px] font-black text-gray-900 mb-1">{field.label}</p>
-                  <p className="text-[12px] text-gray-600 leading-5 text-justify break-words">{field.value}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      ))}
-    </div>
+        </div>
+      </div>}
+
+      {(content.packageContents.length > 0 || content.notes.length > 0) && <div className="border-t border-gray-100 bg-gray-50/70 px-5 py-4">
+        {content.packageContents.length > 0 && <p className="text-[12px] leading-5 text-gray-700"><span className="font-black text-gray-950">Contenu du colis :</span> {content.packageContents.join(' · ')}</p>}
+        {content.notes.length > 0 && <ul className="mt-3 space-y-2">
+          {content.notes.map(note => <li key={note} className="flex gap-2 text-[11px] font-medium leading-5 text-gray-500"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />{note}</li>)}
+        </ul>}
+      </div>}
+    </section>
   );
 }
 
@@ -562,7 +517,11 @@ export default function ProduitDetail() {
       <div className="px-4 py-5">
         <h2 className="text-[15px] font-black text-gray-900 mb-4">Livraison et retours</h2>
         <div className="space-y-4">
-          <button className="w-full flex items-center gap-3 text-left">
+          <button
+            type="button"
+            onClick={() => navigate('/produit/informations/livraison', { state: { product } })}
+            className="w-full flex items-center gap-3 text-left rounded-2xl p-2 -m-2 transition-colors active:bg-orange-50"
+          >
             <Truck className="w-5 h-5 text-primary shrink-0" />
             <div className="flex-1">
               <p className="text-[13px] font-black text-primary">{product.free_shipping !== false ? "Livraison gratuite" : "Livraison payante"}</p>
@@ -573,7 +532,11 @@ export default function ProduitDetail() {
             <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
           </button>
           <div className="h-px bg-gray-100" />
-          <button className="w-full flex items-center gap-3 text-left">
+          <button
+            type="button"
+            onClick={() => navigate('/produit/informations/retours', { state: { product } })}
+            className="w-full flex items-center gap-3 text-left rounded-2xl p-2 -m-2 transition-colors active:bg-orange-50"
+          >
             <Package className="w-5 h-5 text-primary shrink-0" />
             <div className="flex-1">
               <p className="text-[13px] font-black text-gray-900">Politique de retour</p>
@@ -612,53 +575,12 @@ export default function ProduitDetail() {
       )}
 
       {/* À propos du produit */}
-      <div className="px-4">
-        {(() => {
-          // Parser la description pour extraire les specs (Key: Value)
-          const desc = product.description || "";
-          const specLines = [];
-          const descLines = [];
-          const seen = new Set();
-          for (const raw of desc.split(/\n/)) {
-            const line = raw.trim();
-            if (!line) continue;
-            // Pattern: "Key: Value" ou "Key : Value"
-            const m = line.match(/^([A-Za-zÀ-ÿ\s&'()-]+?)\s*[:]\s*(.+)$/);
-            if (m && m[1].trim().length < 40 && m[2].trim().length > 0 && m[2].trim().length < 300) {
-              const key = m[1].trim();
-              const lower = key.toLowerCase();
-              if (!seen.has(lower)) {
-                seen.add(lower);
-                specLines.push({ label: key, value: m[2].trim() });
-              }
-            } else {
-              descLines.push(line);
-            }
-          }
-          // Specs standard du produit BDD
-          if (product.category && !seen.has("catégorie")) specLines.push({ label: "Catégorie", value: product.category });
-          if (product.brand && !seen.has("marque")) specLines.push({ label: "Marque", value: product.brand });
-          if (product.stock !== undefined && !seen.has("disponibilité")) specLines.push({ label: "Disponibilité", value: product.stock > 0 ? "En stock" : "Rupture de stock" });
-          if (product.tags?.length > 0 && !seen.has("tags")) specLines.push({ label: "Tags", value: product.tags.join(", ") });
-
-          return (
-            <>
-              <ExpandableSection title="Description du produit" defaultOpen>
-                <ProductDescription text={desc} />
-              </ExpandableSection>
-              <ExpandableSection title="Spécifications">
-                <div className="space-y-2">
-                  {specLines.length > 0 ? specLines.slice(0, 15).map((s, i) => (
-                    <div key={i} className={`flex items-center justify-between py-2 ${i < specLines.length - 1 ? "border-b border-gray-100" : ""}`}>
-                      <span className="text-[12px] font-bold text-gray-500">{s.label}</span>
-                      <span className="text-[12px] font-black text-gray-900 text-right max-w-[60%]">{s.value}</span>
-                    </div>
-                  )) : <p className="text-[13px] text-gray-400 italic">Aucune spécification disponible.</p>}
-                </div>
-              </ExpandableSection>
-            </>
-          );
-        })()}
+      <div className="px-4 py-6">
+        <ProductDescription
+          text={product.description || ""}
+          product={product}
+          onOpenSafety={() => navigate('/produit/informations/securite', { state: { product } })}
+        />
         <ExpandableSection title="Avis clients">
           {productReviews.length > 0 ? (
             <div className="space-y-3">
