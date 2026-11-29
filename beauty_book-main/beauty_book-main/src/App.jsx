@@ -89,6 +89,7 @@ const Home = safeLazy(() => import('@/pages/Home'));
 const Services = safeLazy(() => import('@/pages/Services'));
 const ServicesSalons = safeLazy(() => import('@/pages/ServicesSalons'));
 const Boutique = safeLazy(() => import('@/pages/Boutique'));
+const ShopProfile = safeLazy(() => import('@/pages/ShopProfile'));
 const RendezVous = safeLazy(() => import('@/pages/RendezVous'));
 const Profil = safeLazy(() => import('@/pages/Profil'));
 const Maria = safeLazy(() => import('@/pages/Maria'));
@@ -356,6 +357,7 @@ const AuthenticatedApp = () => {
         <Route path="/services" element={<Services />} />
         <Route path="/services-salons" element={<ServicesSalons />} />
         <Route path="/boutique" element={<Boutique />} />
+        <Route path="/boutique/:vendorSlug" element={<ShopProfile />} />
         <Route path="/rendez-vous" element={<RendezVous />} />
         <Route path="/profil" element={<Profil />} />
         <Route path="/maria" element={<Maria />} />

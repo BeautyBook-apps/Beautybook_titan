@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Home, Scissors, CalendarDays, User, Bot, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,7 @@ const HIDDEN_PATHS = [
   "/pro/gestion-styles", "/pro/promo-service",
   "/devenir-pro", "/modifier-profil",
   "/modifier-profil-client", "/programme-fidelite", "/notifications",
-  "/produit", "/immobilier/",
+  "/produit", "/boutique/", "/immobilier/",
   "/live-detail/",
 ];
 

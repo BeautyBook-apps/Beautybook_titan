@@ -7,13 +7,15 @@ import { supabase } from '@/api/supabaseClient';
 import {
   ArrowLeft, Share2, Heart, ShoppingCart, Star, ChevronRight,
   Truck, ChevronDown, ChevronUp, Check, ZoomIn, CreditCard, X, Wand2,
-  MessageCircle, Clock, Headphones, Package, RefreshCw, ArrowUp, ShieldCheck
+  MessageCircle, Clock, Headphones, Package, RefreshCw, ArrowUp, ShieldCheck,
+  BadgeCheck, Scissors, Store
 } from "lucide-react";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { readPageCache, writePageCache, mergePageCache } from "@/hooks/usePageCache";
 import DetailShareSheet from "@/components/share/DetailShareSheet";
 import { buildFrenchProductDescription } from "@/lib/productDescriptionFr";
+import { getShopCatalogStats, getShopIdentity, loadShopCatalog } from "@/lib/shopCatalog";
 
 function getProductViewerSession() {
   try {
@@ -309,7 +311,8 @@ export default function ProduitDetail() {
   const [showShare, setShowShare] = useState(false);
 
   const { addToCart, error: cartError } = useCartSync();
-  const [vendorProducts, setVendorProducts] = useState(initialCache.vendorProducts || []);
+  const [shopCatalog, setShopCatalog] = useState(initialCache.shopCatalog || initialCache.vendorProducts || []);
+  const [shopCatalogLoading, setShopCatalogLoading] = useState(() => !(initialCache.shopCatalog || initialCache.vendorProducts)?.length);
   const [productReviews, setProductReviews] = useState(initialCache.productReviews || []);
   const trackedProductViews = useRef(new Set());
 
@@ -322,11 +325,12 @@ export default function ProduitDetail() {
     if (cached?.product) {
       setProduct(cached.product);
       setIsDbProduct(!!cached.isDbProduct);
-      setVendorProducts(cached.vendorProducts || []);
+      setShopCatalog(cached.shopCatalog || cached.vendorProducts || []);
+      setShopCatalogLoading(!(cached.shopCatalog || cached.vendorProducts)?.length);
       setProductReviews(cached.productReviews || []);
       setLoading(false);
     } else {
-      setProduct(null); setLoading(true);
+      setProduct(null); setShopCatalog([]); setShopCatalogLoading(true); setLoading(true);
     }
     setError(null); setSelectedOptions({}); setAddedToCart(false);
 
@@ -352,16 +356,26 @@ export default function ProduitDetail() {
     entities.Produit.filter({}, "-created_at", 200).then(items => items.find(p => p.id === productId)).then(dbProduct => {
       if (dbProduct && !dbProduct.external_url) {
         const images = [dbProduct.image_url, ...(dbProduct.images || [])].filter(Boolean);
-        const normalized = { id: dbProduct.id, title: dbProduct.name, name: dbProduct.name, vendor: dbProduct.brand || "BeautyBook", price: dbProduct.price, oldPrice: dbProduct.old_price || null, description: dbProduct.description || "", images: images.map(url => ({ url })), image_url: dbProduct.image_url, tags: dbProduct.tags || [], stock: dbProduct.stock, category: dbProduct.category, created_by: dbProduct.created_by };
+        const normalized = {
+          ...dbProduct,
+          id: dbProduct.id,
+          title: dbProduct.name,
+          name: dbProduct.name,
+          vendor: dbProduct.brand || "Boutique BeautyBook",
+          price: dbProduct.price,
+          oldPrice: dbProduct.old_price || null,
+          description: dbProduct.description || "",
+          images: images.map(url => ({ url })),
+          image_url: dbProduct.image_url,
+          tags: dbProduct.tags || [],
+          stock: dbProduct.stock,
+          category: dbProduct.category,
+          created_by: dbProduct.created_by || dbProduct.created_by_id,
+          created_by_id: dbProduct.created_by_id || dbProduct.created_by,
+        };
         setProduct(normalized);
         writePageCache(cacheKey, { product: normalized, isDbProduct: true });
         setIsDbProduct(true); setLoading(false);
-        // Charger les produits du même vendeur
-        entities.Produit.filter({ status: "actif", brand: dbProduct.brand }, "-created_at", 10).then(items => {
-          const vp = items.filter(p => p.id !== dbProduct.id).slice(0, 6);
-          setVendorProducts(vp);
-          mergePageCache(cacheKey, { vendorProducts: vp });
-        }).catch(() => {});
         // Charger les avis
         entities.Avis.filter({ service_nom: dbProduct.name }, "-created_at", 20).then(reviews => {
           setProductReviews(reviews);
@@ -370,6 +384,21 @@ export default function ProduitDetail() {
       } else { loadShopifyProduct(productId); }
     }).catch(() => { loadShopifyProduct(productId); });
   }, [productId]);
+
+  useEffect(() => {
+    if (!product) return;
+    let alive = true;
+    setShopCatalogLoading(true);
+    loadShopCatalog(product)
+      .then(items => {
+        if (!alive) return;
+        setShopCatalog(items);
+        mergePageCache(`produit_${productId}`, { shopCatalog: items });
+      })
+      .catch(() => { if (alive) setShopCatalog([]); })
+      .finally(() => { if (alive) setShopCatalogLoading(false); });
+    return () => { alive = false; };
+  }, [product, productId]);
 
   useEffect(() => {
     if (!productId || !product || loading || trackedProductViews.current.has(String(productId))) return;
@@ -420,6 +449,13 @@ export default function ProduitDetail() {
   const galleryFocusIdx = variantImageUrl ? (variantImageIdx >= 0 ? variantImageIdx : 0) : 0;
   const activeProductImg = variantImageUrl || galleryImages[0]?.url || product.image_url || "";
   const deliveryDate = product.delivery_estimate || "Délai communiqué par la boutique";
+  const shop = getShopIdentity(product);
+  const shopStats = getShopCatalogStats(shopCatalog);
+  const shopUrl = `/boutique/${shop.slug}?${new URLSearchParams({ vendor: shop.name, source: shop.source, ...(shop.ownerId ? { owner: String(shop.ownerId) } : {}) }).toString()}`;
+  const openShop = () => navigate(shopUrl, { state: { shop, sourceProduct: product } });
+  const messageShop = () => navigate(shop.email
+    ? `/messages?to=${encodeURIComponent(shop.email)}&name=${encodeURIComponent(shop.name)}`
+    : "/parametres/contact");
 
   return (
     <div ref={scrollRef} className="font-display bg-white min-h-screen pb-32">
@@ -549,31 +585,6 @@ export default function ProduitDetail() {
 
       <div className="h-2 bg-gray-50" />
 
-      {/* Plus d'articles de cette boutique */}
-      {vendorProducts.length > 0 && (
-        <>
-          <div className="px-4 py-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-[15px] font-black text-gray-900">Plus d'articles de cette boutique</h2>
-              <ChevronRight className="w-4 h-4 text-gray-400" />
-            </div>
-            <div className="flex gap-3 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-2">
-              {vendorProducts.map(p => (
-                <button key={p.id} onClick={() => navigate(`/produit?id=${p.id}`)}
-                  className="min-w-[140px] max-w-[140px] bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden shrink-0 active:scale-[0.98] transition-all">
-                  <div className="aspect-square bg-gray-50"><BeautyImage src={p.image_url || ""} alt={p.name} className="w-full h-full object-cover" /></div>
-                  <div className="p-2.5">
-                    <p className="text-[11px] font-bold text-gray-900 line-clamp-2 leading-tight">{p.name}</p>
-                    <p className="text-[13px] font-black text-gray-900 mt-1">Dès {parseFloat(p.price).toFixed(2)} €</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="h-2 bg-gray-50" />
-        </>
-      )}
-
       {/* À propos du produit */}
       <div className="px-4 py-6">
         <ProductDescription
@@ -648,34 +659,33 @@ export default function ProduitDetail() {
 
       {/* À propos de cette boutique */}
       <div className="px-4 py-5">
-        <h2 className="text-[15px] font-black text-gray-900 mb-4">À propos de cette boutique</h2>
-        <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center"><span className="text-[16px] font-black text-primary">{(product.vendor || "B")[0]}</span></div>
-            <div>
-              <p className="text-[14px] font-black text-gray-900">{product.vendor || "Vendeur BeautyBook"}</p>
-              <div className="flex items-center gap-2 mt-0.5">
-                <div className="flex gap-0.5">{[1,2,3,4,5].map(i => <Star key={i} className="w-3 h-3 fill-yellow-400 text-yellow-400" />)}</div>
-                <span className="text-[11px] text-gray-500 font-medium">4.7 · Vendeur vérifié</span>
-              </div>
+        <h2 className="mb-4 text-[17px] font-black text-gray-950">À propos de cette boutique</h2>
+        <div className="rounded-[28px] border border-slate-100 bg-white p-4 shadow-[0_14px_40px_rgba(15,23,42,0.08)]">
+          <button type="button" onClick={openShop} className="flex min-h-16 w-full items-center gap-3 rounded-2xl text-left transition active:bg-slate-50" aria-label={`Voir la boutique ${shop.name}`}>
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-teal-50 ring-1 ring-teal-100">
+              {shop.logo ? <BeautyImage src={shop.logo} alt={`Logo ${shop.name}`} className="h-full w-full object-cover" /> : <span className="text-[22px] font-black text-teal-800">{shop.name.charAt(0).toUpperCase()}</span>}
             </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5"><p className="truncate text-[17px] font-black text-slate-950">{shop.name}</p>{shop.verified && <BadgeCheck className="h-5 w-5 shrink-0 fill-teal-600 text-white" aria-label="Boutique vérifiée" />}</div>
+              {shopStats.rating > 0 ? <p className="mt-1 flex items-center gap-1 text-[12px] font-bold text-slate-500"><Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />{shopStats.rating.toFixed(1)} · {shopStats.reviewCount} avis</p> : <p className="mt-1 text-[12px] font-semibold text-slate-500">Boutique partenaire BeautyBook</p>}
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
+          </button>
+          <div className="mt-4 grid grid-cols-3 divide-x divide-slate-100 rounded-2xl bg-slate-50 py-3 text-center">
+            <div><p className="text-[15px] font-black tabular-nums text-slate-950">{shopStats.productCount}</p><p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Produits</p></div>
+            <div><p className="text-[15px] font-black tabular-nums text-slate-950">{shopStats.reviewCount}</p><p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Avis</p></div>
+            <div><p className="text-[15px] font-black text-slate-950">{product.free_shipping !== false ? "Offerte" : "Suivie"}</p><p className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Livraison</p></div>
           </div>
-          <div className="grid grid-cols-3 gap-2 mb-3">
-            <div className="bg-white rounded-xl p-2.5 text-center"><p className="text-[14px] font-black text-gray-900">89%</p><p className="text-[9px] text-gray-400 font-bold uppercase">Avis positifs</p></div>
-            <div className="bg-white rounded-xl p-2.5 text-center"><p className="text-[14px] font-black text-gray-900">48h</p><p className="text-[9px] text-gray-400 font-bold uppercase">Expédié en</p></div>
-            <div className="bg-white rounded-xl p-2.5 text-center"><p className="text-[14px] font-black text-gray-900">24h</p><p className="text-[9px] text-gray-400 font-bold uppercase">Réponse</p></div>
-          </div>
-          <div className="flex gap-2">
-            <button className="flex-1 py-2.5 border-2 border-gray-200 rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-all">
-              <MessageCircle className="w-4 h-4 text-gray-600" /><span className="text-[11px] font-black text-gray-700">Message</span>
-            </button>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button type="button" onClick={messageShop} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-slate-100 px-3 text-[13px] font-black text-slate-800 transition active:scale-[0.98]"><MessageCircle className="h-4 w-4" /> Message</button>
+            <button type="button" onClick={openShop} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-orange-500 px-3 text-[13px] font-black text-white shadow-lg shadow-orange-200 transition active:scale-[0.98]"><Store className="h-4 w-4" /> Voir la boutique</button>
           </div>
         </div>
       </div>
 
       <div className="h-2 bg-gray-50" />
       <RelatedServices productId={productId} productName={product.title || product.name} />
-      <RecommendedProducts currentProductId={productId} product={product} title="PRODUITS DE LA BOUTIQUE" />
+      <RecommendedProducts currentProductId={productId} products={shopCatalog} loading={shopCatalogLoading} shop={shop} title="PRODUITS DE LA BOUTIQUE" />
       <YouMayAlsoLike currentProductId={productId} />
 
       {/* Bottom CTA */}
@@ -696,87 +706,17 @@ export default function ProduitDetail() {
 }
 
 // ── Produits de la même boutique (grille 2 colonnes) ─────────────────────────
-function RecommendedProducts({ currentProductId, product, title = "PRODUITS DE LA BOUTIQUE" }) {
+function RecommendedProducts({ currentProductId, products = [], loading = false, shop, title = "PRODUITS DE LA BOUTIQUE" }) {
   const navigate = useNavigate();
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let dead = false;
-    const vendorName = product?.vendor || product?.brand || '';
-    const createdBy = product?.created_by || '';
-
-    (async () => {
-      const all = [];
-
-      // 1) Produits BDD même vendeur
-      try {
-        let items = await entities.Produit.filter({ status: "actif" }, "-created_at", 100).catch(() => []);
-        if (!items || items.length === 0) {
-          items = await entities.Produit.list("-created_at", 100).catch(() => []);
-        }
-        for (const p of (items || [])) {
-          const sameVendor = (p.brand && vendorName && p.brand.toLowerCase() === vendorName.toLowerCase())
-            || (p.created_by && createdBy && p.created_by === createdBy);
-          if (!sameVendor) continue;
-          if (p.id === currentProductId) continue;
-          all.push({
-            id: p.id,
-            image_url: p.image_url || (p.images && p.images[0]) || '',
-            name: p.name || p.title || '',
-            brand: p.brand || '',
-            price: parseFloat(p.price || 0),
-          });
-        }
-      } catch (e) { console.warn("[Boutique] DB error:", e.message); }
-
-      // 2) Shopify — même vendor
-      try {
-        const SHOPIFY_DOMAIN = import.meta.env.VITE_SHOPIFY_DOMAIN || '';
-        const SHOPIFY_TOKEN = import.meta.env.VITE_SHOPIFY_STOREFRONT_TOKEN || '';
-        if (SHOPIFY_DOMAIN && SHOPIFY_TOKEN && vendorName) {
-          const r = await fetch(`https://${SHOPIFY_DOMAIN}/api/2026-07/graphql.json`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Shopify-Storefront-Access-Token': SHOPIFY_TOKEN },
-            body: JSON.stringify({
-              query: `{
-                products(first: 20, query: "vendor:${vendorName}", sortKey: BEST_SELLING) {
-                  edges { node {
-                    id title vendor
-                    images(first: 1) { edges { node { url } } }
-                    variants(first: 1) { edges { node { price { amount } } } }
-                  } }
-                }
-              }`
-            })
-          });
-          const json = await r.json();
-          const edges = json.data?.products?.edges || [];
-          for (const { node } of edges) {
-            if (node.id === currentProductId) continue;
-            const v = node.variants?.edges?.[0]?.node;
-            const img = node.images?.edges?.[0]?.node;
-            all.push({
-              id: node.id,
-              image_url: img?.url || '',
-              name: node.title,
-              brand: node.vendor || '',
-              price: parseFloat(v?.price?.amount || '0'),
-            });
-          }
-        }
-      } catch (e) { console.warn("[Boutique] Shopify error:", e.message); }
-
-      if (dead) return;
-      setProducts(all.slice(0, 8));
-      setLoading(false);
-    })();
-    return () => { dead = true; };
-  }, [currentProductId, product?.vendor, product?.brand, product?.created_by]);
+  const visibleProducts = products.filter(product => String(product.id) !== String(currentProductId)).slice(0, 8);
+  const openShop = () => navigate(`/boutique/${shop.slug}?${new URLSearchParams({ vendor: shop.name, source: shop.source, ...(shop.ownerId ? { owner: String(shop.ownerId) } : {}) }).toString()}`, { state: { shop } });
 
   return (
     <div className="px-4 py-5">
-      <h2 className="text-[15px] font-black text-gray-900 uppercase tracking-tight mb-4">{title}</h2>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div><h2 className="text-[15px] font-black uppercase tracking-tight text-gray-900">{title}</h2><p className="mt-0.5 text-[11px] font-semibold text-slate-400">Synchronisés avec le profil de {shop.name}</p></div>
+        <button type="button" onClick={openShop} className="min-h-11 shrink-0 rounded-full bg-orange-50 px-4 text-[11px] font-black text-orange-700 active:scale-95">Tout voir</button>
+      </div>
       {loading ? (
         <div className="grid grid-cols-2 gap-3">
           {[1, 2, 3, 4].map(i => (
@@ -790,9 +730,9 @@ function RecommendedProducts({ currentProductId, product, title = "PRODUITS DE L
             </div>
           ))}
         </div>
-      ) : products.length > 0 ? (
+      ) : visibleProducts.length > 0 ? (
         <div className="grid grid-cols-2 gap-3">
-          {products.map(p => (
+          {visibleProducts.map(p => (
             <button key={p.id}
               onClick={() => navigate(`/produit?id=${encodeURIComponent(p.id)}`)}
               className="bg-white rounded-[24px] overflow-hidden shadow-sm active:scale-95 transition-all text-left border border-gray-100">
@@ -809,7 +749,7 @@ function RecommendedProducts({ currentProductId, product, title = "PRODUITS DE L
               <div className="p-3">
                 {p.brand && <p className="text-[10px] font-black text-primary uppercase tracking-wider truncate">{p.brand}</p>}
                 <p className="text-[12px] font-bold text-gray-900 leading-tight line-clamp-2">{p.name}</p>
-                <p className="text-[13px] font-black text-primary mt-1">{p.price.toFixed(2)} €</p>
+                <p className="text-[13px] font-black text-primary mt-1">{Number(p.price || 0).toFixed(2)} €</p>
               </div>
             </button>
           ))}
