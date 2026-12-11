@@ -498,8 +498,9 @@ export default function Maria() {
   const homeHeaderText = isDark ? "text-gray-100" : "text-gray-900";
   const homeBodyBg = isDark ? "bg-gray-950" : "bg-white";
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // « chat » dès le premier rendu si l'historique est en cache (pas de flash « home »)
-  const [view, setView] = useState(() => (readPageCache(cacheKey)?.messages?.length > 0 ? "chat" : "home"));
+  // L'entrée Maria AI ouvre toujours sa page d'accueil. Une conversation ne
+  // s'ouvre que depuis une action explicite (nouveau message ou historique).
+  const [view, setView] = useState("home");
   // null tant que le profil n'est pas déterminé : ni la version cliente ni la
   // version pro ne s'affichent entre-temps (pas de flash). Mémorisé en local
   // pour un affichage instantané au retour (voir hooks/useIsPro.js).
@@ -666,7 +667,6 @@ export default function Maria() {
           const serverAt = conv.updated_at ? new Date(conv.updated_at).getTime() : 0;
           if (msgs.length > 0 && serverAt >= cacheSavedAt) {
             setMessages(msgs);
-            setView("chat");
             mergePageCache(cacheKeyNow, { messages: sanitizeForCache(msgs), recentChats: recents, savedAt: Date.now() });
           } else if (cacheSavedAt > serverAt && (cached?.messages?.length || 0) > 0) {
             // Le cache local est plus récent (ex : messages envoyés hors-ligne) :
