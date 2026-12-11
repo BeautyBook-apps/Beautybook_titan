@@ -22,7 +22,10 @@ export const APP_ROUTES = [
   "/reels",
   "/live",
   "/services",
+  "/services-salons",
   "/scan-capillaire",
+  "/sh-ai",
+  "/maria",
   "/immobilier",
   "/mes-commandes",
   "/programme-fidelite",
@@ -30,6 +33,12 @@ export const APP_ROUTES = [
   "/pro/equipe",
   "/pro/catalogue-services",
   "/pro/analytics",
+  "/pro/gestion-agenda",
+  "/receptionniste-ia",
+  "/pro/receptionniste-ia",
+  "/ai-scaling-business",
+  "/social-media",
+  "/devenir-pro",
 ];
 
 const ROUTE_LABELS = {
@@ -45,7 +54,10 @@ const ROUTE_LABELS = {
   "/reels": "les reels",
   "/live": "les lives",
   "/services": "les services",
+  "/services-salons": "les styles et services des salons",
   "/scan-capillaire": "le scan capillaire",
+  "/sh-ai": "le styliste IA",
+  "/maria": "Maria AI",
   "/immobilier": "l'immobilier",
   "/mes-commandes": "vos commandes",
   "/programme-fidelite": "le programme fidélité",
@@ -53,6 +65,12 @@ const ROUTE_LABELS = {
   "/pro/equipe": "votre équipe",
   "/pro/catalogue-services": "votre catalogue de services",
   "/pro/analytics": "vos statistiques",
+  "/pro/gestion-agenda": "la gestion de votre agenda",
+  "/receptionniste-ia": "le réceptionniste IA",
+  "/pro/receptionniste-ia": "le réceptionniste IA",
+  "/ai-scaling-business": "AI Scaling Business",
+  "/social-media": "l'assistant réseaux sociaux",
+  "/devenir-pro": "la page pour devenir professionnel",
 };
 
 function assertRoute(path) {

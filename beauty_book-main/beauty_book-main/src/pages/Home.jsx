@@ -542,9 +542,11 @@ export default function Home() {
       </div>
 
       {/* ── Catégories — fond nude ── */}
-      <div data-tour="categories" className="mx-4 rounded-3xl px-4 py-5 mb-2" style={{ background: sectionBg }}>
-        <SectionTitle title="Catégories" />
-        <div className="flex gap-3.5 overflow-x-auto hide-scrollbar pb-1">
+      <div data-tour="categories" className="mx-4 mb-2 rounded-[24px] px-4 pt-6 pb-6 shadow-[0_12px_28px_rgba(251,146,60,0.06)] ring-1 ring-orange-100/70" style={{ background: sectionBg }}>
+        <div className="mb-5">
+          <h2 className="text-[24px] font-black leading-none tracking-[-0.035em] text-slate-900">Catégories</h2>
+        </div>
+        <div className="-mx-1 flex gap-5 overflow-x-auto px-1 pb-1 hide-scrollbar">
           {SERVICE_HOME_CATEGORIES.map((cat) => {
             const Icon = HOME_CATEGORY_ICONS[cat.id] || Sparkles;
             const visual = HOME_CATEGORY_STYLES[cat.id] || HOME_CATEGORY_STYLES.tous;
@@ -563,13 +565,13 @@ export default function Home() {
                   });
                 }}
                 aria-label={`Découvrir ${cat.label}`}
-                className="group flex min-w-[76px] flex-col items-center gap-2.5 shrink-0 rounded-2xl px-1 py-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-transform duration-200"
+                className="group flex min-w-[92px] shrink-0 flex-col items-center gap-2.5 rounded-2xl px-1 py-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-transform duration-200"
               >
-                <div className={`relative grid h-[72px] w-[72px] place-items-center rounded-[23px] border ${visual.border} ${visual.surface} shadow-[0_10px_22px_rgba(30,41,59,0.07)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_14px_28px_rgba(30,41,59,0.12)] group-active:scale-95`}>
-                  <span className={`absolute inset-[6px] rounded-[18px] border ${visual.border} opacity-70`} aria-hidden="true" />
-                  <Icon className={`relative ${visual.icon}`} size={29} strokeWidth={1.9} aria-hidden="true" />
+                <div className={`relative grid h-[92px] w-[92px] place-items-center rounded-[23px] border-[1.5px] ${visual.border} ${visual.surface} shadow-[0_10px_22px_rgba(30,41,59,0.07)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_14px_28px_rgba(30,41,59,0.12)] group-active:scale-95`}>
+                  <span className={`absolute inset-[7px] rounded-[17px] border ${visual.border} opacity-75`} aria-hidden="true" />
+                  <Icon className={`relative ${visual.icon}`} size={38} strokeWidth={2.15} aria-hidden="true" />
                 </div>
-                <span className="max-w-[78px] truncate text-center text-[10px] font-extrabold tracking-tight text-slate-600 transition-colors group-hover:text-slate-900">{cat.label}</span>
+                <span className="max-w-[100px] whitespace-nowrap text-center text-[13px] font-extrabold leading-4 tracking-[-0.015em] text-slate-600 transition-colors group-hover:text-slate-900">{cat.label}</span>
               </button>
             );
           })}

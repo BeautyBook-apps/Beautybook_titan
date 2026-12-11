@@ -4,10 +4,11 @@ import ImageJobHistory from '@/components/maria/ImageJobHistory';
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ArrowUp, Shield, Download, Heart, Check, Search, Sparkles, ImageIcon, GalleryHorizontalEnd, Loader2, Camera, Scissors } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Shield, Download, Heart, Check, Search, Sparkles, ImageIcon, GalleryHorizontalEnd, Loader2, Camera, Scissors, Repeat2 } from "lucide-react";
 import { entities, uploadFile } from '@/api/entities';
 import { apiClient } from '@/lib/apiClient';
 import { compressSimulationImage } from '@/lib/simulationImage';
+import { saveGeneratedImage } from '@/lib/saveGeneratedImage';
 import { resolveSimulationCategory } from '../../../shared/simulationCategories';
 
 
@@ -164,16 +165,194 @@ function DeferredStyleImage({ src, alt, className = "" }) {
   );
 }
 
+function HairstyleModeTabs({ activeMode, onChange }) {
+  const tabs = [
+    { id: "essayage", label: "Essayage", sublabel: "Choisir une coiffure", Icon: Scissors },
+    { id: "echange", label: "Échange", sublabel: "Copier une coiffure", Icon: Repeat2 },
+  ];
+
+  return (
+    <div role="tablist" aria-label="Mode AI Hairstyle Changer" className="flex gap-2 rounded-2xl bg-gray-100 p-1">
+      {tabs.map(({ id, label, sublabel, Icon }) => {
+        const active = activeMode === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(id)}
+            className={`flex min-h-14 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left transition-all duration-200 motion-reduce:transition-none ${active ? "bg-white text-primary shadow-sm" : "text-gray-500 hover:bg-white/60"}`}
+          >
+            <Icon className={`h-4 w-4 shrink-0 ${active ? "text-primary" : "text-gray-400"}`} aria-hidden="true" />
+            <span className="min-w-0">
+              <span className={`block text-[12px] font-black leading-tight ${active ? "text-primary" : "text-gray-600"}`}>{label}</span>
+              <span className={`mt-0.5 block truncate text-[10px] leading-tight ${active ? "text-primary/65" : "text-gray-400"}`}>{sublabel}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function HairstyleExchangePanel({
+  userPhotoUrl,
+  exchangeReferenceUrl,
+  analyzingPhoto,
+  photoAnalysis,
+  loading,
+  simulationRunning,
+  photoInputRef,
+  referenceInputRef,
+  onPhotoUpload,
+  onReferenceUpload,
+  onClearPhoto,
+  onClearReference,
+  onGenerate,
+}) {
+  const hint = loading
+    ? "Création de votre aperçu…"
+    : !userPhotoUrl
+      ? "Importez votre photo pour continuer"
+      : !exchangeReferenceUrl
+        ? "Ajoutez la coiffure à copier"
+        : "Remplacer ma coiffure";
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Repeat2 className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-[13px] font-black text-gray-900">Échange de coiffure</p>
+            <p className="text-[11px] font-medium text-primary/75">Copiez une coiffure sur votre photo</p>
+          </div>
+        </div>
+        <p className="text-[12px] leading-relaxed text-gray-600">
+          Importez votre photo puis une image de référence. L’IA modifie uniquement les cheveux et conserve votre visage, votre expression et votre arrière-plan.
+        </p>
+        <div className="space-y-2">
+          {["Une photo nette avec le visage et les cheveux visibles", "Une référence où la coiffure est clairement visible", "Le résultat conserve votre identité et votre cadrage"].map((text, index) => (
+            <div key={text} className="flex items-start gap-2 text-[11px] font-medium text-gray-600">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-black text-primary shadow-sm">{index + 1}</span>
+              <span>{text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[10px] font-black text-white">1</div>
+          <p className="text-[14px] font-black text-gray-900">Votre photo</p>
+        </div>
+        <div
+          onClick={() => photoInputRef.current?.click()}
+          className={`relative mx-auto flex max-w-[280px] cursor-pointer items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed transition-all active:scale-[0.98] ${userPhotoUrl ? "aspect-[3/4] border-primary bg-orange-50/30" : "border-primary/40 bg-primary/5 py-16"}`}
+        >
+          {userPhotoUrl ? (
+            <>
+              <BeautyImage src={userPhotoUrl} alt="Votre photo" className="h-full w-full object-cover" />
+              <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-black/60">
+                <button type="button" onClick={event => { event.stopPropagation(); onClearPhoto(); }} aria-label="Supprimer votre photo" className="flex h-full w-full items-center justify-center">
+                  <span className="text-[14px] text-white">×</span>
+                </button>
+              </div>
+              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/40 to-transparent" />
+            </>
+          ) : (
+            <div className="text-center">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10">
+                <Camera className="h-7 w-7 text-primary" strokeWidth={1.5} aria-hidden="true" />
+              </div>
+              <p className="text-[14px] font-black text-primary">Importer votre photo</p>
+              <p className="mt-1 text-[11px] font-medium text-gray-400">Visage et cheveux bien visibles</p>
+            </div>
+          )}
+        </div>
+        <input ref={photoInputRef} type="file" accept="image/*" onChange={event => { onPhotoUpload(event.target.files?.[0]); event.target.value = ""; }} className="hidden" />
+        {userPhotoUrl && <button type="button" onClick={() => photoInputRef.current?.click()} className="mt-2 w-full text-center text-[11px] font-black uppercase tracking-widest text-primary">Changer de photo</button>}
+      </div>
+
+      {userPhotoUrl && analyzingPhoto && (
+        <div className="flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-500 motion-reduce:animate-none" />
+          <p className="text-[11px] font-bold text-blue-600">Analyse de la photo en cours…</p>
+        </div>
+      )}
+      {userPhotoUrl && !analyzingPhoto && <PhotoAnalysis analysis={photoAnalysis} />}
+
+      <div>
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[10px] font-black text-white">2</div>
+          <p className="text-[14px] font-black text-gray-900">Coiffure à copier</p>
+        </div>
+        <div
+          onClick={() => referenceInputRef.current?.click()}
+          className={`relative mx-auto flex max-w-[240px] cursor-pointer items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed transition-all active:scale-[0.98] ${exchangeReferenceUrl ? "aspect-[3/4] border-primary bg-orange-50/30" : "border-gray-300 bg-gray-50 py-14"}`}
+        >
+          {exchangeReferenceUrl ? (
+            <>
+              <BeautyImage src={exchangeReferenceUrl} alt="Coiffure de référence" className="h-full w-full object-cover" />
+              <button type="button" onClick={event => { event.stopPropagation(); onClearReference(); }} aria-label="Supprimer la coiffure de référence" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-[14px] text-white">×</button>
+              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/40 to-transparent" />
+            </>
+          ) : (
+            <div className="text-center">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-gray-200 bg-white shadow-sm">
+                <ImageIcon className="h-7 w-7 text-gray-400" strokeWidth={1.5} aria-hidden="true" />
+              </div>
+              <p className="text-[14px] font-black text-gray-700">Importer la référence</p>
+              <p className="mt-1 text-[11px] font-medium text-gray-400">Photo de la coiffure souhaitée</p>
+            </div>
+          )}
+        </div>
+        <input ref={referenceInputRef} type="file" accept="image/*" onChange={event => { onReferenceUpload(event.target.files?.[0]); event.target.value = ""; }} className="hidden" />
+        {exchangeReferenceUrl && <button type="button" onClick={() => referenceInputRef.current?.click()} className="mt-2 w-full text-center text-[11px] font-black uppercase tracking-widest text-primary">Changer de référence</button>}
+      </div>
+
+      <div className="rounded-2xl border border-blue-100 bg-blue-50 p-3 text-[11px] leading-relaxed text-blue-700">
+        <Shield className="mr-1 inline h-4 w-4 text-blue-500" aria-hidden="true" />
+        La référence sert uniquement à reproduire la coupe, la couleur, la texture et le volume des cheveux.
+      </div>
+
+      <div className="sticky bottom-0 z-20 -mx-1 border-t border-orange-100 bg-white/95 px-1 pt-3 backdrop-blur-md" style={{ paddingBottom: "calc(10px + env(safe-area-inset-bottom, 0px))" }}>
+        <button
+          type="button"
+          onClick={onGenerate}
+          disabled={simulationRunning}
+          aria-label={userPhotoUrl && exchangeReferenceUrl ? "Remplacer ma coiffure" : "Ajoutez votre photo et une coiffure de référence"}
+          className="group flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-orange-400/60 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] px-5 py-3 text-left text-white shadow-[0_14px_30px_rgba(234,88,12,0.42)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-500/35 disabled:cursor-wait disabled:opacity-75 motion-reduce:transform-none motion-reduce:transition-none"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/25 shadow-inner"><Repeat2 className="h-5 w-5" aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-black uppercase tracking-[0.09em]">{simulationRunning ? "Création de votre aperçu…" : "Échanger ma coiffure"}</span>
+            <span className="mt-0.5 block text-[10px] font-semibold text-white/95">{hint}</span>
+          </span>
+          <ArrowRight className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
+        </button>
+        <p className="mt-2 text-center text-[10px] font-medium text-slate-400">1 génération · votre résultat sera enregistré dans votre historique privé</p>
+      </div>
+    </div>
+  );
+}
+
 
 
 export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose, onResultSaved, favoriteStyles = [] }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(() => (initialStyle?.id || initialStyle?.label ? 2 : 1));
+  const [activeMode, setActiveMode] = useState("essayage");
   const [guideReturnStep, setGuideReturnStep] = useState(null);
   const [guidePage, setGuidePage] = useState(1);
   const [userPhoto, setUserPhoto] = useState(null);
   const [userPhotoUrl, setUserPhotoUrl] = useState(null);
   const [userPhotoUploadedUrl, setUserPhotoUploadedUrl] = useState(null);
+  const [exchangeReferenceFile, setExchangeReferenceFile] = useState(null);
+  const [exchangeReferenceUrl, setExchangeReferenceUrl] = useState(null);
   const [selectedStyle, setSelectedStyle] = useState(() => initialStyle);
   const stylesExpanded = !initialStyle;
   const [result, setResult] = useState(null);
@@ -195,10 +374,15 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   const simulationCta = selectedSimulation.id === 'coiffure' ? 'Générer ma coiffure' : 'Générer ma simulation';
   const compareRef = useRef(null);
   const fileInputRef = useRef(null);
+  const exchangeReferenceInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const modalScrollRef = useRef(null);
   const simulationRunningRef = useRef(false);
   const [simulationRunning, setSimulationRunning] = useState(false);
+
+  useEffect(() => () => {
+    if (exchangeReferenceUrl?.startsWith("blob:")) URL.revokeObjectURL(exchangeReferenceUrl);
+  }, [exchangeReferenceUrl]);
 
   useEffect(() => {
     if (step !== 3) return undefined;
@@ -302,6 +486,28 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     setUserPhotoUploadedUrl(null);
     setPhotoAnalysis(null);
     analyzePhoto(file);
+  };
+
+  const clearUserPhoto = () => {
+    setUserPhoto(null);
+    setUserPhotoUrl(null);
+    setUserPhotoUploadedUrl(null);
+    setPhotoAnalysis(null);
+    setErrorMsg(null);
+  };
+
+  const handleExchangeReferenceUpload = (file) => {
+    if (!file) return;
+    setExchangeReferenceFile(file);
+    setExchangeReferenceUrl(URL.createObjectURL(file));
+    setResult(null);
+    setErrorMsg(null);
+  };
+
+  const clearExchangeReference = () => {
+    setExchangeReferenceFile(null);
+    setExchangeReferenceUrl(null);
+    setErrorMsg(null);
   };
 
   const analyzePhoto = async (file) => {
@@ -419,27 +625,107 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     }
   };
 
+  const startExchange = async () => {
+    if (simulationRunningRef.current) return;
+    if (!userPhoto) { setErrorMsg("Importez votre photo pour lancer l’échange."); return; }
+    if (!exchangeReferenceFile) { setErrorMsg("Ajoutez la photo de la coiffure que vous souhaitez copier."); return; }
+    simulationRunningRef.current = true;
+    setSimulationRunning(true);
+    setStep(3);
+    setProgress(6);
+    setGenerationPhase("queued");
+    setErrorMsg(null);
+    setProgressMsg("Votre photo et votre référence sont en préparation…");
+    try {
+      const [falPhotoUrl, referenceImage] = await Promise.all([
+        imageFileToDataUrl(userPhoto),
+        imageFileToDataUrl(exchangeReferenceFile),
+      ]);
+      const response = await apiClient.callFunction("shAiTryOn", {
+        user_photo: falPhotoUrl,
+        garment_photo: referenceImage,
+        reference_images: [referenceImage],
+        garment_name: "Échange de coiffure",
+        styleName: "Échange de coiffure",
+        mode: "hair",
+        module: "ai_style_changer",
+        page: "maria/filtre-ai",
+        category: "coiffure",
+        target_area: "cheveux",
+        operation: "exchange_style",
+      }, {
+        onProgress: job => {
+          if (job.status === "queued") {
+            setGenerationPhase("queued");
+            setProgress(current => Math.max(current, 12));
+            setProgressMsg("Votre demande est dans la file d’attente…");
+          } else if (job.status === "processing") {
+            setGenerationPhase("analyzing");
+            setProgress(current => Math.max(current, 30));
+            setProgressMsg("Analyse de la coiffure en cours…");
+          }
+        },
+      });
+      if (!response.data?.result_url) throw new Error("Aucun résultat généré.");
+      setGenerationPhase("finalizing");
+      setProgress(100);
+      setProgressMsg("Échange finalisé.");
+      setResult({
+        generatedImageUrl: response.data.result_url,
+        styleLabel: "Échange de coiffure",
+        styleImg: exchangeReferenceUrl,
+        userPhotoUrl,
+        author: null,
+        fallback: false,
+        mode: "exchange",
+      });
+      setStep(4);
+    } catch (e) {
+      const message = ["AI_GENERATION_BUSY", "AI_QUOTA_REACHED"].includes(e.code)
+        ? "Le service de simulation doit être mis à jour. Réessayez dans quelques instants."
+        : ["AUTH_REQUIRED", "SESSION_INVALID"].includes(e.code)
+          ? "Connectez-vous pour lancer un échange de coiffure."
+          : e.message || "L’échange de coiffure n’a pas pu être généré.";
+      setErrorMsg(message);
+      if (["AI_GENERATION_BUSY", "AI_QUOTA_REACHED"].includes(e.code)) {
+        setStep(2);
+        return;
+      }
+      setResult({
+        error: message,
+        errorCode: e.code,
+        styleLabel: "Échange de coiffure",
+        styleImg: exchangeReferenceUrl,
+        userPhotoUrl,
+        fallback: false,
+        mode: "exchange",
+      });
+      setStep(4);
+    } finally {
+      simulationRunningRef.current = false;
+      setSimulationRunning(false);
+    }
+  };
+
   const handleDownload = async () => {
     const imgUrl = result?.generatedImageUrl;
     if (!imgUrl) return;
     try {
-      const res = await fetch(imgUrl);
-      if(!res.ok)throw new Error('Téléchargement indisponible. Rouvrez le résultat depuis votre historique.');
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `hairstyle-${result.styleLabel?.replace(/\s/g, "-")}.jpg`;
-      link.click();
-      URL.revokeObjectURL(url);
+      await saveGeneratedImage(imgUrl, `beautybook-hairstyle-${result.styleLabel?.replace(/\s/g, "-") || "resultat"}.png`);
       setDownloaded(true);
       setTimeout(() => setDownloaded(false), 2000);
-    } catch(e) {setErrorMsg(e.message||'Le téléchargement a échoué.');}
+    } catch(e) {
+      if (e?.name === "AbortError") return;
+      setErrorMsg(e.message || "Le téléchargement a échoué.");
+    }
   };
 
   const handleSaveToMaria=async()=>{if(!result?.generatedImageUrl||!onResultSaved)return;try{await onResultSaved({styleLabel:result.styleLabel,styleImg:result.generatedImageUrl,userPhotoUrl:result.userPhotoUrl,message:'Aperçu de style généré par IA.',savedAt:new Date().toISOString()});setLiked(true);}catch(e){setErrorMsg(e.message||'Le partage a échoué.');}};
 
-  const generationSteps = generationStepsForStyle(selectedStyle);
+  const generationSubject = activeMode === "echange"
+    ? { category: "coiffure", label: "Échange de coiffure" }
+    : selectedStyle;
+  const generationSteps = generationStepsForStyle(generationSubject);
   const activeGenerationIndex = Math.max(0, generationSteps.findIndex(item => item.key === generationPhase));
 
   const modal = (
@@ -468,7 +754,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
           <div className="text-center">
             <h2 className="text-[17px] font-black text-gray-900">
               {step === 1 && `Guide Photo · ${guidePage}/3`}
-              {step === 2 && "Choisir un Style"}
+              {step === 2 && (activeMode === "echange" ? "Échanger une coiffure" : "Choisir un Style")}
               {step === 3 && "Génération IA…"}
               {step === 4 && "Votre Simulation"}
               {step === 5 && "Historique des générations"}
@@ -573,6 +859,25 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
 
           {/* ── STEP 2: Photo + Style ── */}
           {step === 2 && (
+            <>
+              <HairstyleModeTabs activeMode={activeMode} onChange={mode => { setActiveMode(mode); setErrorMsg(null); }} />
+              {activeMode === "echange" ? (
+                <HairstyleExchangePanel
+                  userPhotoUrl={userPhotoUrl}
+                  exchangeReferenceUrl={exchangeReferenceUrl}
+                  analyzingPhoto={analyzingPhoto}
+                  photoAnalysis={photoAnalysis}
+                  loading={simulationRunning}
+                  simulationRunning={simulationRunning}
+                  photoInputRef={fileInputRef}
+                  referenceInputRef={exchangeReferenceInputRef}
+                  onPhotoUpload={handlePhotoUpload}
+                  onReferenceUpload={handleExchangeReferenceUpload}
+                  onClearPhoto={clearUserPhoto}
+                  onClearReference={clearExchangeReference}
+                  onGenerate={startExchange}
+                />
+              ) : (
             <div className="space-y-6">
               <button
                 type="button"
@@ -748,6 +1053,8 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                 <p className="mt-2 text-center text-[10px] font-medium text-slate-400">1 génération · votre résultat sera enregistré dans votre historique privé</p>
               </div>
             </div>
+              )}
+            </>
           )}
 
           {/* ── STEP 3: Loading ── */}
@@ -991,17 +1298,17 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                 </button>
               </div>
 
-              <button
-                onClick={() => {
-                  if (selectedStyle?.id) {
+              {result.mode !== "exchange" && selectedStyle?.id && (
+                <button
+                  onClick={() => {
                     navigate(`/style/${selectedStyle.id}`);
                     onClose();
-                  }
-                }}
-                className="w-full bg-primary text-white font-black py-4 rounded-2xl uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-primary/30"
-              >
-                Ouvrir le style
-              </button>
+                  }}
+                  className="w-full bg-primary text-white font-black py-4 rounded-2xl uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-primary/30"
+                >
+                  Ouvrir le style
+                </button>
+              )}
 
               <button
                 onClick={() => { setStep(2); setResult(null); setProgress(0); setLiked(false); setErrorMsg(null); }}

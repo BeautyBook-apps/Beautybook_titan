@@ -112,6 +112,9 @@ export default function MariaMessage({ content, onSpeak, muted, onToggleMuted, v
               if (!spec) return null;
               return <MariaChart spec={spec} />;
             }
+            // JSON/JS sont des protocoles internes de Maria, pas du contenu
+            // à afficher dans la bulle utilisateur.
+            if (!inline && /^(json|javascript|js|typescript|ts|action)$/i.test(lang || "")) return null;
             return inline ? (
               <code className="bg-orange-50 text-primary px-1.5 py-0.5 rounded-lg font-mono text-[11px] border border-orange-100">
                 {children}

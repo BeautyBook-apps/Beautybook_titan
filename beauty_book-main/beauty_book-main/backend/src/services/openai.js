@@ -50,7 +50,7 @@ export function extractText(response) {
 export async function generateText({ input, instructions, tools, max_output_tokens = 1600 }) {
   if (process.env.DEEPSEEK_API_KEY) {
     return deepseekRequest('responses', {
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
+      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
       input,
       instructions,
       tools,

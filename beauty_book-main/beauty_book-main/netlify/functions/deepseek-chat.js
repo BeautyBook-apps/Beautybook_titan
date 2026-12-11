@@ -65,7 +65,9 @@ export default toNetlify(async (req, res) => {
 
   const maxTokens = Math.min(Math.max(parseInt(body.max_tokens, 10) || 800, 50), 2000);
   const payload = {
-    model: 'deepseek-flash',
+    // `deepseek-flash` is not consistently available on the public
+    // DeepSeek chat endpoint. `deepseek-chat` is the stable chat model.
+    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
     messages,
     max_tokens: maxTokens,
     temperature: 0.7,

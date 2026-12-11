@@ -30,9 +30,16 @@ import { grokChat } from "@/lib/grok";
 import { dictationErrorMessage, isDictationSupported } from "@/lib/dictation";
 import { getProActivityStats, formatStatsForMaria } from "@/lib/proStats";
 import { getMariaAudio, stopMariaAudio } from "@/lib/mariaSpeech";
+import { actionFallbackReply, cleanAssistantReply, parseActionPayload } from "@/lib/aiResponse";
 
 const SCAN_IMG = "https://images.unsplash.com/photo-1620331311520-246422fd82f9?q=80&w=400";
 const STYLE_IMG = "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?q=80&w=400";
+const MARIA_ACTION_TYPES = new Set([
+  "REDIRECT_TO_PRO", "SERVICE_CREATED", "SERVICE_FORM", "NAVIGATE", "SEARCH_PRODUCTS",
+  "SERVICE_RECAP", "OPEN_PRO_FORM", "BOOKING_CONFIRMATION", "ACTION_CONFIRMATION",
+  "ACTION_GROUP", "BOOKING_SUMMARY", "RESERVATION_CREATED", "ROUTINE_SUMMARY",
+  "ROUTINE_CREATED", "PRO_STEP",
+]);
 
 // ─── Skeleton affiché pendant la détection du type de profil ─────────────────
 // Évite tout flash : ni la version cliente ni la version pro ne s'affichent
@@ -553,9 +560,12 @@ export default function Maria() {
 
   // ── Vérifier Voicebox au démarrage ──
   useEffect(() => {
-    fetch(`${import.meta.env.VITE_BACKEND_URL || ''}/ai/voicebox-status`)
-      .then(r => r.json())
-      .then(d => setVoiceboxReady(d.available))
+    apiClient.fetch('/api/ai/voicebox-status')
+      .then(r => {
+        if (!r.ok) throw new Error('Voice indisponible');
+        return r.json();
+      })
+      .then(d => setVoiceboxReady(d.available === true))
       .catch(() => setVoiceboxReady(false));
   }, []);
 
@@ -730,8 +740,16 @@ export default function Maria() {
         typingIntervalRef.current = null;
       }
       stopMariaAudio();
+      voiceAgent.stop?.();
     };
-  }, []);
+  }, [voiceAgent.stop]);
+
+  // Quitter le fil doit couper toutes les sorties vocales, y compris Global.
+  const leaveConversation = () => {
+    stopSpeaking();
+    voiceAgent.stop?.();
+    setView("home");
+  };
 
   const speakResponse = (text, msgIndex, withTyping = false, voiceUrl = null) => {
     if (muted || !mariaMountedRef.current) return;
@@ -762,6 +780,12 @@ export default function Maria() {
 
   const speakMicrosoftTTS = async (text, msgIndex, withTyping) => {
     if (!mariaMountedRef.current) return;
+    // Sans fournisseur vocal configuré, le navigateur est le fallback attendu
+    // : ne déclenche pas une requête /api/ai/tts vouée à renvoyer 500.
+    if (voiceboxReady === false) {
+      speakWithWebSpeech(text, msgIndex, withTyping);
+      return;
+    }
     const clean = text
       .replace(/[\p{Emoji_Presentation}\p{Extended_Pictographic}]/gu, "")
       .replace(/\*\*/g, "").replace(/\*/g, "").replace(/#{1,6}\s/g, "")
@@ -1070,12 +1094,9 @@ Si l'utilisateur dit "Salut" → réponds normalement SANS action JSON.`;
         [...historyMsgs, { role: 'user', content: userContent }],
         { system: MARIA_SYSTEM_PROMPT + (extraSystem ? `\n\n${extraSystem}` : ""), max_tokens: 800, feature: "maria", enableTools: true, salonEmail: data?.user?.email }
       );
-      reply = rawReply || reply;
-      // Les blocs d'action ```json émis par Grok (NAVIGATE, SERVICE_RECAP…)
-      const jsonMatch = rawReply.match(/```json\s*({[^`]+})\s*```/);
-      if (jsonMatch) {
-        try { action = JSON.parse(jsonMatch[1]); } catch { /* pas un JSON valide */ }
-      }
+      action = parseActionPayload(rawReply, (type) => MARIA_ACTION_TYPES.has(type));
+      // Les blocs JSON d'orchestration restent internes à l'application.
+      reply = cleanAssistantReply(rawReply) || actionFallbackReply(action);
 
     } catch (err2) {
       console.error("[Maria] All APIs failed:", err2);
@@ -1289,7 +1310,7 @@ Si l'utilisateur dit "Salut" → réponds normalement SANS action JSON.`;
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setView("home")} aria-label="Retour à Maria AI" className={`w-9 h-9 rounded-xl flex items-center justify-center active:scale-95 transition-all border ${isDark ? "bg-gray-800 border-gray-700" : "bg-gray-50 border-gray-100"}`}>
+            <button onClick={leaveConversation} aria-label="Quitter la discussion" className={`w-9 h-9 rounded-xl flex items-center justify-center active:scale-95 transition-all border ${isDark ? "bg-gray-800 border-gray-700" : "bg-gray-50 border-gray-100"}`}>
               <ArrowLeft className={`w-4 h-4 ${isDark ? "text-gray-400" : "text-gray-500"}`} />
             </button>
           </div>

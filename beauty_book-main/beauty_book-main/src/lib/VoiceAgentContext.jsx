@@ -3,6 +3,7 @@ import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { grokChat } from './grok';
 import { isKnownAction, actionNeedsConfirm, runAppAction, describeAppActions } from './appControl';
+import { cleanAssistantReply, parseActionPayload } from './aiResponse';
 
 const VoiceAgentContext = createContext(null);
 
@@ -18,10 +19,9 @@ Tu réponds toujours en français. Tu es concise mais complète.
 
 POUVOIR D'ACTION RÉEL : quand l'utilisateur te demande de FAIRE quelque chose dans l'application
 (ouvrir une page, changer le thème, chercher un produit, appeler, itinéraire), tu réponds
-UNIQUEMENT avec un bloc JSON d'action, sans aucun autre texte :
-\`\`\`json
-{"type": "NAVIGATE", "path": "/boutique"}
-\`\`\`
+UNIQUEMENT avec l'objet JSON d'action sur une seule ligne, sans Markdown,
+sans bloc de code et sans commentaire supplémentaire :
+{"type":"NAVIGATE","path":"/boutique"}
 
 Actions disponibles :
 ${describeAppActions()}
@@ -42,6 +42,9 @@ function detectActionFromText(userText, aiReply) {
   if (text.match(/ouvr(e|ir|ez).*(profil|compte|mon compte)/)) return { type: "NAVIGATE", path: "/profil" };
   if (text.match(/ouvr(e|ir|ez).*(messages|chat|conversation)/)) return { type: "NAVIGATE", path: "/messages" };
   if (text.match(/ouvr(e|ir|ez).*(services|prestation)/)) return { type: "NAVIGATE", path: "/services" };
+  if (text.match(/ouvr(e|ir|ez).*(styliste|essayage|coiffure.?ia|sh.?ai)/)) return { type: "NAVIGATE", path: "/sh-ai" };
+  if (text.match(/ouvr(e|ir|ez).*(réceptionniste|receptionniste|agent.?ia)/)) return { type: "NAVIGATE", path: "/receptionniste-ia" };
+  if (text.match(/ouvr(e|ir|ez).*(business|croissance|scaling)/)) return { type: "NAVIGATE", path: "/ai-scaling-business" };
   if (text.match(/ouvr(e|ir|ez).*(solde|portefeuille|wallet|beauty.?pay|payer)/)) return { type: "NAVIGATE", path: "/mon-solde" };
   if (text.match(/ouvr(e|ir|ez).*(paramètres|settings|configuration)/)) return { type: "NAVIGATE", path: "/parametres" };
   if (text.match(/ouvr(e|ir|ez).*(notifications|alertes)/)) return { type: "NAVIGATE", path: "/notifications" };
@@ -68,7 +71,10 @@ function detectActionFromText(userText, aiReply) {
   return null;
 }
 
-const API_BASE = import.meta.env.VITE_BACKEND_URL || '';
+const API_BASE = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/$/, '');
+const VOICEBOX_ENDPOINT = API_BASE.endsWith('/api')
+  ? `${API_BASE}/ai/voicebox-speak`
+  : `${API_BASE}/api/ai/voicebox-speak`;
 
 // ── Nettoyage texte pour voix (Odysseus-inspired: strip markdown for TTS) ────
 function stripForVoice(text) {
@@ -130,10 +136,12 @@ export function VoiceAgentProvider({ children }) {
       audioRef.current.pause();
       audioRef.current.src = "";
     }
+    window.speechSynthesis?.cancel();
   }, []);
 
   const start = useCallback(() => {
     setActive(true);
+    setExpanded(true);
     abortSpeakRef.current = false;
     setMessages([]);
   }, []);
@@ -148,6 +156,7 @@ export function VoiceAgentProvider({ children }) {
       audioRef.current.pause();
       audioRef.current.src = "";
     }
+    window.speechSynthesis?.cancel();
     // Reset pour la prochaine réponse
     setTimeout(() => { abortSpeakRef.current = false; }, 100);
   }, []);
@@ -165,36 +174,47 @@ export function VoiceAgentProvider({ children }) {
 
     try {
       // Try Voicebox first
-      const res = await fetch(`${API_BASE}/ai/voicebox-speak`, {
+      const res = await fetch(VOICEBOX_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: voiceText, profile: 'Maria', engine: 'qwen', language: 'fr' }),
       });
 
       if (res.ok) {
-        const data = await res.json();
-        if (data.audio_url) {
-          if (abortSpeakRef.current) {
-            setSpeaking(false);
-            isSpeakingRef.current = false;
-            return;
+        if (abortSpeakRef.current) {
+          setSpeaking(false);
+          isSpeakingRef.current = false;
+          return;
+        }
+        const contentType = res.headers.get('content-type') || '';
+        const data = contentType.includes('json') ? await res.json().catch(() => ({})) : {};
+        let audioSource = data.audio_url;
+        let generatedObjectUrl = null;
+        if (!audioSource && !contentType.includes('json')) {
+          const audioBlob = await res.blob();
+          if (audioBlob.size > 0) {
+            generatedObjectUrl = URL.createObjectURL(audioBlob);
+            audioSource = generatedObjectUrl;
           }
-          if (audioRef.current) {
-            audioRef.current.src = data.audio_url;
-            try { await audioRef.current.play(); } catch {}
-            await new Promise((resolve) => {
-              if (!audioRef.current) { resolve(); return; }
-              const checkAbort = setInterval(() => {
-                if (abortSpeakRef.current) {
-                  clearInterval(checkAbort);
-                  if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; }
-                  resolve();
-                }
-              }, 200);
-              audioRef.current.onended = () => { clearInterval(checkAbort); resolve(); };
-              audioRef.current.onerror = () => { clearInterval(checkAbort); resolve(); };
-            });
-          }
+        }
+        if (audioSource && audioRef.current) {
+          audioRef.current.src = audioSource;
+          try { await audioRef.current.play(); } catch {}
+          await new Promise((resolve) => {
+            if (!audioRef.current) { resolve(); return; }
+            const checkAbort = setInterval(() => {
+              if (abortSpeakRef.current) {
+                clearInterval(checkAbort);
+                if (audioRef.current) { audioRef.current.pause(); audioRef.current.src = ""; }
+                if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+                resolve();
+              }
+            }, 200);
+            audioRef.current.onended = () => { clearInterval(checkAbort); if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl); resolve(); };
+            audioRef.current.onerror = () => { clearInterval(checkAbort); if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl); resolve(); };
+          });
+        }
+        if (audioSource) {
           isSpeakingRef.current = false;
           setSpeaking(false);
           return;
@@ -273,14 +293,8 @@ export function VoiceAgentProvider({ children }) {
         [{ role: 'user', content: text }],
         { system: GLOBAL_SYSTEM_PROMPT, max_tokens: 300, feature: "global" }
       );
-      reply = rawReply || reply;
-      const jsonMatch = rawReply.match(/```json\s*({[^`]+})\s*```/);
-      if (jsonMatch) {
-        try {
-          const parsed = JSON.parse(jsonMatch[1]);
-          if (parsed && isKnownAction(parsed.type)) action = parsed;
-        } catch {}
-      }
+      action = parseActionPayload(rawReply, isKnownAction);
+      reply = cleanAssistantReply(rawReply) || "Je m'en occupe.";
     } catch (err2) {
       console.error("[VoiceAgent] Grok failed:", err2);
       reply = "Désolée, je rencontre un problème technique. Réessaie dans quelques instants ! 💫";

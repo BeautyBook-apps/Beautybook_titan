@@ -189,14 +189,18 @@ const STYLE_SUBCATEGORY_FALLBACKS = {
   Tatouage: ["Blackwork", "Coloré", "Aquarelle", "Japonais", "Géométrique", "Cover-up", "Temporaire"],
   Piercing: ["Lobe", "Cartilage", "Nez", "Sourcil", "Lèvre", "Nombril", "Corps"],
 };
-const STYLE_FEED_LIMIT = 100;
-const STYLE_CACHE_LIMIT = 60;
+// The admin panel is the source of truth. The previous 100-row cap silently
+// hid older publications from the public Styles page.
+const STYLE_FEED_LIMIT = 1000;
+const STYLE_CACHE_LIMIT = 200;
 
 const normalizeStyleTaxonomyValue = value => String(value || "")
   .trim()
   .toLocaleLowerCase("fr-FR")
   .normalize("NFD")
-  .replace(/[\u0300-\u036f]/g, "");
+  .replace(/[\u0300-\u036f]/g, "")
+  .replace(/[-_/]+/g, " ")
+  .replace(/\s+/g, " ");
 
 const styleTaxonomyValues = item => [
   item?.id,
@@ -224,6 +228,49 @@ const styleCategoryValues = item => [
     ? [value.id, value.name, value.label, value.title, value.slug]
     : [value]
 )).map(normalizeStyleTaxonomyValue).filter(Boolean);
+
+const styleSubcategoryValues = item => [
+  item?.subcategory_id,
+  item?.subcategory,
+  item?.subcategory_name,
+  item?.subcategory_slug,
+].flatMap(value => (
+  value && typeof value === "object"
+    ? [value.id, value.name, value.label, value.title, value.slug]
+    : [value]
+)).map(normalizeStyleTaxonomyValue).filter(Boolean);
+
+const normalizeStyleHairType = value => {
+  const normalized = normalizeStyleTaxonomyValue(value);
+  if (normalized.includes("europ")) return "europeenne";
+  if (normalized.includes("asiat")) return "asiatique";
+  if (normalized.includes("crep")) return "crepus";
+  if (normalized.includes("boucl")) return "boucles";
+  if (normalized.includes("ondul")) return "ondules";
+  if (normalized.includes("liss")) return "lisses";
+  if (normalized.includes("tress")) return "tresses";
+  if (normalized.includes("lock")) return "locks";
+  if (normalized.includes("afro")) return "afro";
+  return normalized;
+};
+
+const styleCategoryMatches = (item, selected) => {
+  const target = normalizeStyleTaxonomyValue(selected);
+  return Boolean(target) && styleCategoryValues(item).includes(target);
+};
+
+const styleSubcategoryMatches = (item, selected) => {
+  const target = normalizeStyleTaxonomyValue(selected);
+  return Boolean(target) && styleSubcategoryValues(item).includes(target);
+};
+
+const styleHairTypeMatches = (item, selected) => {
+  const target = normalizeStyleHairType(selected);
+  return Boolean(target) && [item?.type_cheveux, item?.hair_type, item?.hairType, item?.typeCheveux]
+    .map(normalizeStyleHairType)
+    .filter(Boolean)
+    .includes(target);
+};
 
 const SERVICE_CATEGORIES = ["Tous", "Coiffure", "Maquillage", "Ongles", "Soin", "Barbe", "Massage", "Épilation"];
 const SALON_FILTER_CATEGORIES = ["Tous", ...SALON_CATEGORIES];
@@ -548,7 +595,7 @@ function StyleAdvancedFilterBar({ styles = [], value, onChange, activeCategory =
       })
       .map(item => item.name || item.label || item.title);
     const styleValues = styles
-      .filter(style => !selectedCategoryName || normalizeStyleTaxonomyValue(style.category) === selectedCategoryKey)
+      .filter(style => !selectedCategoryName || styleCategoryMatches(style, selectedCategoryName))
       .map(style => style.subcategory);
     const fallbackValues = selectedCategoryName && adminValues.length === 0 && styleValues.length === 0
       ? (STYLE_SUBCATEGORY_FALLBACKS[selectedCategoryName] || [])
@@ -808,8 +855,10 @@ function StylesTab({ activeCategory, quickFilter, onQuickFilterConsumed, returnC
         author_email: r.author_email || r.pro_email || "",
         authorImg: SARAH_IMG,
         title: r.title, likes: r.likes || 0, views: r.views || 0, shares: r.shares || 0, comments: r.comments || 0,
-        category: r.category, subcategory: r.subcategory, description: r.description,
-        type_cheveux: r.type_cheveux || "", type_peau: r.type_peau || "",
+        category: r.category || r.category_name || r.category_id || r.category_slug,
+        subcategory: r.subcategory || r.subcategory_name || r.subcategory_id || r.subcategory_slug,
+        description: r.description,
+        type_cheveux: r.type_cheveux || r.hair_type || r.hairType || r.typeCheveux || "", type_peau: r.type_peau || r.skin_type || r.skinType || "",
         niveau_difficulte: r.niveau_difficulte || "", price: r.price ?? r.prix ?? "",
         created_at: r.created_at || r.published_at || r.publishedAt || r.date_publication || r.createdAt,
         published_at: r.published_at || r.publishedAt || null,
@@ -1014,12 +1063,12 @@ function StylesTab({ activeCategory, quickFilter, onQuickFilterConsumed, returnC
   };
 
   const filteredStyles = useMemo(() => {
-    let result = activeCategory === "Tous" ? [...styles] : styles.filter(s => s.category === activeCategory);
-    if (styleFilters.category) result = result.filter(s => s.category === styleFilters.category);
-    if (styleFilters.subcategory) result = result.filter(s => s.subcategory === styleFilters.subcategory);
-    if (styleFilters.type_cheveux) result = result.filter(s => s.type_cheveux === styleFilters.type_cheveux);
-    if (styleFilters.type_peau) result = result.filter(s => s.type_peau === styleFilters.type_peau);
-    if (styleFilters.niveau_difficulte) result = result.filter(s => s.niveau_difficulte === styleFilters.niveau_difficulte);
+    let result = activeCategory === "Tous" ? [...styles] : styles.filter(s => styleCategoryMatches(s, activeCategory));
+    if (styleFilters.category) result = result.filter(s => styleCategoryMatches(s, styleFilters.category));
+    if (styleFilters.subcategory) result = result.filter(s => styleSubcategoryMatches(s, styleFilters.subcategory));
+    if (styleFilters.type_cheveux) result = result.filter(s => styleHairTypeMatches(s, styleFilters.type_cheveux));
+    if (styleFilters.type_peau) result = result.filter(s => normalizeStyleTaxonomyValue(s.type_peau) === normalizeStyleTaxonomyValue(styleFilters.type_peau));
+    if (styleFilters.niveau_difficulte) result = result.filter(s => normalizeStyleTaxonomyValue(s.niveau_difficulte) === normalizeStyleTaxonomyValue(styleFilters.niveau_difficulte));
     if (styleFilters.priceMin !== "") result = result.filter(s => Number(s.price) >= Number(styleFilters.priceMin));
     if (styleFilters.priceMax !== "") result = result.filter(s => Number(s.price) <= Number(styleFilters.priceMax));
 

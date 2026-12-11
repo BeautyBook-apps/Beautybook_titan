@@ -17,6 +17,7 @@ import { apiClient } from '@/lib/apiClient';
 import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useTheme } from "@/hooks/useTheme";
+import { saveGeneratedImage } from "@/lib/saveGeneratedImage";
 
 function imageUrl(value) {
   return typeof value === "string" ? value : value?.url || value?.src || value?.image_url || "";
@@ -28,6 +29,37 @@ function productReferenceImages(product) {
     product?.image_url,
     ...(Array.isArray(product?.images) ? product.images : []),
   ].map(imageUrl).filter(Boolean))].slice(0, 8);
+}
+
+function renderRetouchedImage(src, { brightness, contrast, saturation, rotation, flipH, format }) {
+  return new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      const radians = (rotation * Math.PI) / 180;
+      const absCos = Math.abs(Math.cos(radians));
+      const absSin = Math.abs(Math.sin(radians));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.width * absCos + image.height * absSin));
+      canvas.height = Math.max(1, Math.round(image.width * absSin + image.height * absCos));
+      const context = canvas.getContext("2d");
+      if (!context) { reject(new Error("Canvas indisponible.")); return; }
+      context.save();
+      context.translate(canvas.width / 2, canvas.height / 2);
+      context.rotate(radians);
+      if (flipH) context.scale(-1, 1);
+      context.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
+      context.drawImage(image, -image.width / 2, -image.height / 2);
+      context.restore();
+      try {
+        resolve(canvas.toDataURL(format === "png" ? "image/png" : "image/jpeg", 0.92));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.onerror = () => reject(new Error("L’image retouchée ne peut pas être exportée."));
+    image.src = src;
+  });
 }
 
 const OUTFIT_SLOTS = {
@@ -120,6 +152,7 @@ function RetouchePanel({ imageUrl, onRestart }) {
   const [flipH, setFlipH] = useState(false);
   const [downloadFormat, setDownloadFormat] = useState("jpg");
   const [downloading, setDownloading] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
   const [activeSection, setActiveSection] = useState("adjust");
 
   // Les styles CSS sont appliqués directement et en temps réel sur l'image
@@ -134,37 +167,26 @@ function RetouchePanel({ imageUrl, onRestart }) {
     setRotation(0); setFlipH(false);
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setDownloading(true);
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      // Si rotation 90/270 on inverse largeur/hauteur
-      const rad = (rotation * Math.PI) / 180;
-      const absCos = Math.abs(Math.cos(rad));
-      const absSin = Math.abs(Math.sin(rad));
-      canvas.width = Math.round(img.width * absCos + img.height * absSin);
-      canvas.height = Math.round(img.width * absSin + img.height * absCos);
-      const ctx = canvas.getContext("2d");
-      // Fond transparent → conserve l'arrière-plan original de l'image
-      ctx.save();
-      ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.rotate(rad);
-      if (flipH) ctx.scale(-1, 1);
-      ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
-      ctx.drawImage(img, -img.width / 2, -img.height / 2);
-      ctx.restore();
-      const mime = downloadFormat === "png" ? "image/png" : "image/jpeg";
-      const dataUrl = canvas.toDataURL(mime, 0.92);
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `styliste-ia-${Date.now()}.${downloadFormat}`;
-      a.click();
+    setDownloaded(false);
+    try {
+      let exportUrl = imageUrl;
+      try {
+        exportUrl = await renderRetouchedImage(imageUrl, { brightness, contrast, saturation, rotation, flipH, format: downloadFormat });
+      } catch (renderError) {
+        // A remote image without CORS headers can still be saved in its
+        // original form; do not make the download action unusable.
+        console.warn("Retouch export fallback:", renderError);
+      }
+      await saveGeneratedImage(exportUrl, `beautybook-styliste-ia-${Date.now()}.${downloadFormat}`);
+      setDownloaded(true);
+      window.setTimeout(() => setDownloaded(false), 2500);
+    } catch (error) {
+      if (error?.name !== "AbortError") console.error("Image save failed:", error);
+    } finally {
       setDownloading(false);
-    };
-    img.onerror = () => { window.open(imageUrl, "_blank"); setDownloading(false); };
-    img.src = imageUrl;
+    }
   };
 
   const SECTIONS = [
@@ -266,8 +288,10 @@ function RetouchePanel({ imageUrl, onRestart }) {
           ))}
         </div>
         <button onClick={handleDownload} disabled={downloading}
-          className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-gray-900 text-white text-[13px] font-black active:scale-95 transition-all disabled:opacity-60">
-          <Download className="w-4 h-4" /> {downloading ? "Export..." : `Télécharger en .${downloadFormat}`}
+          aria-busy={downloading}
+          className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl text-[13px] font-black active:scale-95 transition-all disabled:opacity-60 ${downloaded ? "bg-green-600 text-white" : "bg-gray-900 text-white"}`}>
+          {downloaded ? <Check className="w-4 h-4" /> : <Download className="w-4 h-4" />}
+          {downloaded ? "Enregistré" : downloading ? "Export..." : `Enregistrer dans la galerie · .${downloadFormat}`}
         </button>
       </div>
 
@@ -282,8 +306,9 @@ function RetouchePanel({ imageUrl, onRestart }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // UPLOAD ZONE
 // ─────────────────────────────────────────────────────────────────────────────
-function UploadZone({ image, onUpload, onClear, label, hint, accent = true }) {
+function UploadZone({ image, onUpload, onClear, label, hint, accent = true, inputRef = null }) {
   const ref = useRef();
+  const fileInputRef = inputRef || ref;
   return (
     <div className="flex flex-col gap-2">
       {label && <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{label}</p>}
@@ -296,7 +321,7 @@ function UploadZone({ image, onUpload, onClear, label, hint, accent = true }) {
           <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-black/30 to-transparent" />
         </div>
       ) : (
-        <button onClick={() => ref.current?.click()}
+        <button type="button" onClick={() => fileInputRef.current?.click()}
           className={`flex flex-col items-center justify-center gap-3 aspect-[3/4] rounded-2xl border-2 border-dashed transition-all active:scale-[0.98] ${accent ? "border-primary/40 bg-primary/5" : "border-gray-200 bg-gray-50"}`}>
           <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm ${accent ? "bg-primary/10" : "bg-white"}`}>
             <Camera className={`w-6 h-6 ${accent ? "text-primary" : "text-gray-400"}`} />
@@ -307,7 +332,7 @@ function UploadZone({ image, onUpload, onClear, label, hint, accent = true }) {
           </div>
         </button>
       )}
-      <input ref={ref} type="file" accept="image/*" className="hidden" onChange={onUpload} />
+      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onUpload} />
     </div>
   );
 }
@@ -527,6 +552,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const [comparePos, setComparePos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const compareRef = useRef(null);
+  const userPhotoInputRef = useRef(null);
 
   // ── Save draft to localStorage (debounced) ──
   useEffect(()=>{localStorage.removeItem(SHAI_DRAFT_KEY);localStorage.removeItem('sh_ai_history');},[]);
@@ -692,6 +718,16 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
         setError(err.message || "La génération n’a pas abouti.");
       }
     } finally { if (abortRef.current === controller) abortRef.current = null; }
+  };
+
+  const handleTryOnCta = () => {
+    if (loading) return;
+    if (!userPhoto) {
+      setError(null);
+      userPhotoInputRef.current?.click();
+      return;
+    }
+    tryOn();
   };
 
   const cancelTryOn = () => {
@@ -868,7 +904,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
               )}
             </>
           ) : (
-            <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent />
+            <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent inputRef={userPhotoInputRef} />
           )}
         </div>
 
@@ -979,9 +1015,11 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
       )}
 
       <div className="sticky bottom-20 z-30 -mx-4 border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md">
-        <button type="button" onClick={tryOn} disabled={loading}
+        <button type="button" onClick={handleTryOnCta} disabled={loading}
+          data-cta="stylist-ia-try-on"
+          aria-busy={loading}
           aria-label={mode === "tenue" ? "Essayer cette tenue" : "Essayer l’article"}
-          className="group flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-orange-400/60 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] px-5 py-3 text-[14px] font-black uppercase tracking-wider text-white shadow-[0_14px_30px_rgba(234,88,12,0.42)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_18px_36px_rgba(234,88,12,0.5)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-500/35 disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none">
+          className="group flex min-h-[68px] w-full items-center justify-between gap-3 rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] px-5 py-3 text-[14px] font-black uppercase tracking-wider text-white shadow-[0_16px_34px_rgba(234,88,12,0.46)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_20px_40px_rgba(234,88,12,0.54)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-500/35 disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/25 shadow-inner"><Wand2 className="h-5 w-5" /></span>
           <span className="flex-1 text-left"><span className="block">{mode === "tenue" ? "Essayer cette tenue" : "Essayer l’article"}</span><span className="mt-0.5 block text-[10px] font-semibold normal-case tracking-normal text-white/95">{tryOnHint}</span></span>
           <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
@@ -1026,6 +1064,8 @@ function EchangeTenues() {
   const [comparePos, setComparePos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const compareRef = useRef(null);
+  const userPhotoInputRef = useRef(null);
+  const referencePhotoInputRef = useRef(null);
 
   useEffect(()=>{localStorage.removeItem(SHAI_TENUES_DRAFT_KEY);},[]);
 
@@ -1087,6 +1127,21 @@ function EchangeTenues() {
         setError(err.message || "La génération n’a pas abouti.");
       }
     } finally { if (abortRef.current === controller) abortRef.current = null; }
+  };
+
+  const handleExchangeCta = () => {
+    if (loading) return;
+    if (!userPhoto) {
+      setError(null);
+      userPhotoInputRef.current?.click();
+      return;
+    }
+    if (!referencePhoto) {
+      setError(null);
+      referencePhotoInputRef.current?.click();
+      return;
+    }
+    exchange();
   };
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -1218,7 +1273,7 @@ function EchangeTenues() {
                 )}
               </>
             ) : (
-              <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent />
+                <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent inputRef={userPhotoInputRef} />
             )}
           </div>
         </div>
@@ -1237,7 +1292,7 @@ function EchangeTenues() {
                   )}
                 </>
               ) : (
-                <UploadZone image={null} onUpload={handleReferencePhoto} onClear={() => {}} hint="Photo référence" accent={false} />
+                <UploadZone image={null} onUpload={handleReferencePhoto} onClear={() => {}} hint="Photo référence" accent={false} inputRef={referencePhotoInputRef} />
               )}
             </div>
           </div>
@@ -1261,9 +1316,11 @@ function EchangeTenues() {
       )}
       {error && <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3"><p className="text-[12px] text-orange-600/80 font-medium">{error}</p></div>}
       <div className="sticky bottom-20 z-30 -mx-4 border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md">
-        <button type="button" onClick={exchange} disabled={loading}
+        <button type="button" onClick={handleExchangeCta} disabled={loading}
+          data-cta="stylist-ia-exchange"
+          aria-busy={loading}
           aria-label="Essayer cette tenue"
-          className="group flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-orange-400/60 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] px-5 py-3 text-[14px] font-black uppercase tracking-wider text-white shadow-[0_14px_30px_rgba(234,88,12,0.42)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_18px_36px_rgba(234,88,12,0.5)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-500/35 disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none">
+          className="group flex min-h-[68px] w-full items-center justify-between gap-3 rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-[#FF6B00] via-[#F97316] to-[#EA580C] px-5 py-3 text-[14px] font-black uppercase tracking-wider text-white shadow-[0_16px_34px_rgba(234,88,12,0.46)] transition-all duration-200 hover:-translate-y-0.5 hover:brightness-105 hover:shadow-[0_20px_40px_rgba(234,88,12,0.54)] active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-orange-500/35 disabled:cursor-wait disabled:opacity-75 disabled:hover:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/25 shadow-inner"><Repeat2 className="h-5 w-5" /></span>
           <span className="flex-1 text-left"><span className="block">Essayer cette tenue</span><span className="mt-0.5 block text-[10px] font-semibold normal-case tracking-normal text-white/95">{exchangeHint}</span></span>
           <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />

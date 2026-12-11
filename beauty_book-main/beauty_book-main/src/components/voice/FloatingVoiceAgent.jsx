@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { X, Mic, MicOff, Bot, Minimize2, Loader2, Volume2, Send, Phone, MapPin } from "lucide-react";
 import { useVoiceAgent } from "@/lib/VoiceAgentContext";
 import { motion, AnimatePresence } from "framer-motion";
@@ -96,7 +96,6 @@ function useSpeechRec({ onTranscript, enabled, isSpeaking }) {
 
 export default function FloatingVoiceAgent() {
   const navigate = useNavigate();
-  const location = useLocation();
   const { active, stop, messages, loading, speaking, sendVoiceMessage, interruptSpeech, navigateRef, expanded, setExpanded, pendingAction, confirmPendingAction } = useVoiceAgent();
   const [micEnabled, setMicEnabled] = useState(true);
   const [textInput, setTextInput] = useState("");
@@ -151,8 +150,7 @@ export default function FloatingVoiceAgent() {
     isSpeaking: speaking,
   });
 
-  const isOnMariaPage = location.pathname === "/maria";
-  if (!active || isOnMariaPage) return null;
+  if (!active) return null;
 
   const lastMessages = messages.slice(-8);
   const status = speaking ? "speak" : loading ? "think" : listening ? "listen" : "idle";

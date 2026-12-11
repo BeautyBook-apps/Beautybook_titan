@@ -26,27 +26,31 @@ async function request(path, options = {}) {
 }
 
 async function chatRequest(payload) {
-  if (!process.env.DEEPSEEK_API_KEY) {
-    return request('chat/completions', { method: 'POST', body: JSON.stringify(payload) });
+  if (process.env.DEEPSEEK_API_KEY) {
+    try {
+      const response = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+        }),
+        signal: AbortSignal.timeout(180000),
+      });
+      const body = await response.json().catch(() => ({}));
+      assert(response.ok, response.status === 429 ? 429 : 502, 'AI_PROVIDER_ERROR', body.error?.message || 'Le service IA n’a pas pu traiter cette demande.');
+      return body;
+    } catch (error) {
+      // DeepSeek can be temporarily rate-limited or unavailable. If xAI is
+      // configured, keep Maria usable instead of returning a hard 500/502.
+      if (!apiKey()) throw error;
+      console.warn('[AI] DeepSeek indisponible, repli xAI:', error?.message || error);
+    }
   }
-  let response;
-  try {
-    response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...payload,
-        model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
-        reasoning_effort: 'none',
-      }),
-      signal: AbortSignal.timeout(180000),
-    });
-  } catch {
-    throw new HttpError(502, 'AI_NETWORK_ERROR', 'Le service IA ne répond pas. Réessayez dans un instant.');
+  if (!apiKey()) {
+    throw new HttpError(503, 'AI_NOT_CONFIGURED', 'Configurez DEEPSEEK_API_KEY ou XAI_API_KEY sur le serveur.');
   }
-  const body = await response.json().catch(() => ({}));
-  assert(response.ok, response.status === 429 ? 429 : 502, 'AI_PROVIDER_ERROR', body.error?.message || 'Le service IA n’a pas pu traiter cette demande.');
-  return body;
+  return request('chat/completions', { method: 'POST', body: JSON.stringify(payload) });
 }
 
 async function materializeUrl(item) {

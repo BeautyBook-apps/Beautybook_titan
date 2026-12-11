@@ -23,9 +23,9 @@ export function setGrokAgentId(id) {
 
 /**
  * Envoie une conversation à l'IA et renvoie le texte de réponse.
- * Tente d'abord le proxy serveur (/api/deepseek-chat ou /api/xai-chat).
- * Si le proxy renvoie 500 ou échoue (ex: Netlify serverless sans clé ou local),
- * bascule automatiquement et de façon transparente vers l'API DeepSeek directe.
+ * Le serveur choisit DeepSeek en priorité puis xAI en repli. Le second endpoint
+ * permet aussi de récupérer DeepSeek directement sur les déploiements Netlify
+ * quand le proxy local /api/xai-chat est momentanément indisponible.
  *
  * @param {Array<{role:string, content:string}>} messages
  * @param {{system?:string, model?:string, max_tokens?:number, feature?:string, enableTools?:boolean, salonEmail?:string, temperature?:number}} opts
@@ -43,16 +43,38 @@ export async function grokChat(messages, opts = {}) {
     body.tool_context = { pro_email: opts.salonEmail };
   }
 
-  const res = await fetch('/api/xai-chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || 'Le service IA est momentanément indisponible.');
+  const endpoints = ['/api/xai-chat', '/api/deepseek-chat'];
+  let firstError = null;
+  let lastError = null;
+  let data = null;
 
-  const content = (data && data.content) || '';
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60000),
+      });
+      const candidate = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = new Error(candidate?.error || 'Le service IA est momentanément indisponible.');
+        error.status = res.status;
+        firstError ||= error;
+        lastError = error;
+        continue;
+      }
+      data = candidate;
+      break;
+    } catch (error) {
+      firstError ||= error;
+      lastError = error;
+    }
+  }
+
+  if (!data) throw firstError || lastError || new Error('Le service IA est momentanément indisponible.');
+
+  const content = data?.content || '';
   if (!content.trim()) throw new Error('Réponse IA vide.');
 
   // Suivi d'utilisation optionnel
