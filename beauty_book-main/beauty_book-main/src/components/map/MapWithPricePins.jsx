@@ -1,6 +1,79 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { MapPin, Navigation } from "lucide-react";
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { loadAppleMaps } from "@/lib/appleMaps";
+import apiClient from "@/lib/apiClient";
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function createPriceIcon(item) {
+  const label = Number(item.displayPrice) > 0 ? `${item.displayPrice}€` : "•";
+  return L.divIcon({
+    className: "beautybook-price-marker-wrapper",
+    html: `<span class="beautybook-price-marker">${escapeHtml(label)}</span>`,
+    iconSize: [58, 34],
+    iconAnchor: [29, 17],
+    popupAnchor: [0, -17],
+  });
+}
+
+function LeafletBounds({ items, center }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const coordinates = items.map((item) => [item._lat, item._lng]);
+    if (coordinates.length > 1) {
+      map.fitBounds(coordinates, { padding: [40, 40], maxZoom: 14 });
+    } else {
+      map.setView([center.lat, center.lng], 12);
+    }
+  }, [center.lat, center.lng, items, map]);
+
+  return null;
+}
+
+function LeafletPriceMap({ items, center, onSelectItem }) {
+  return (
+    <MapContainer
+      center={[center.lat, center.lng]}
+      zoom={12}
+      scrollWheelZoom={false}
+      zoomControl
+      style={{ width: "100%", height: "100%" }}
+    >
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      <LeafletBounds items={items} center={center} />
+      {items.slice(0, 50).map((item) => (
+        <Marker
+          key={item.id}
+          position={[item._lat, item._lng]}
+          icon={createPriceIcon(item)}
+          eventHandlers={{
+            click: () => onSelectItem?.(item),
+          }}
+        >
+          <Popup>
+            <strong>{item.displayTitle}</strong>
+            <br />
+            {item.displayPrice > 0 ? `Dès ${item.displayPrice}€` : item.city || "BeautyBook"}
+          </Popup>
+        </Marker>
+      ))}
+    </MapContainer>
+  );
+}
 
 export default function MapWithPricePins({ items = [], onSelectItem, height = "h-96" }) {
   const mapRef = useRef(null);
@@ -39,6 +112,17 @@ export default function MapWithPricePins({ items = [], onSelectItem, height = "h
     }
 
     let cancelled = false;
+    const geocodeWithBackend = () => apiClient
+      .post("/maps/geocode", { addresses: pending.map(getAddressQuery) })
+      .then((response) => (Array.isArray(response?.results) ? response.results : []))
+      .then((results) => results.map((result, index) => {
+        const lat = Number(result?.lat);
+        const lng = Number(result?.lng);
+        return Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0
+          ? { id: pending[index].id, lat, lng }
+          : null;
+      }).filter(Boolean));
+
     loadAppleMaps()
       .then((mapkit) => Promise.all(pending.map((item) => new Promise((resolve) => {
         new mapkit.Geocoder().lookup(getAddressQuery(item), (error, data) => {
@@ -48,6 +132,8 @@ export default function MapWithPricePins({ items = [], onSelectItem, height = "h
             : null);
         });
       }))))
+      .then((results) => results.filter(Boolean))
+      .catch(() => geocodeWithBackend())
       .then((results) => {
         if (!cancelled) setGeocodedItems(results.filter(Boolean));
       })
@@ -193,18 +279,31 @@ export default function MapWithPricePins({ items = [], onSelectItem, height = "h
 
   return (
     <div className={`relative ${height} w-full overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 shadow-sm`}>
-      {/* Apple Maps container */}
-      <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
+      {/* Apple Maps container; Leaflet takes over when the Apple token is invalid. */}
+      {!(mapError && resolvedItems.length > 0) && (
+        <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
+      )}
+
+      {mapError && resolvedItems.length > 0 && (
+        <LeafletPriceMap
+          items={resolvedItems}
+          center={center}
+          onSelectItem={(item) => {
+            setSelected(item.id);
+            onSelectItem?.(item);
+          }}
+        />
+      )}
 
       {/* Loading placeholder */}
-      {!ready && (
+      {!ready && !(mapError && resolvedItems.length > 0) && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 z-10"
           style={{ background: "linear-gradient(135deg, #FFF5F0 0%, #FFE8D6 100%)" }}>
           <div className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-lg" style={{ background: "#FF6B00" }}>
             <MapPin className="w-6 h-6 text-white animate-bounce" />
           </div>
           <p className="text-[13px] font-extrabold" style={{ color: "#FF6B00" }}>
-            {mapError ? "Apple Maps est momentanément indisponible" : "Chargement de la carte Apple Maps…"}
+            {mapError ? "Carte momentanément indisponible" : "Chargement de la carte…"}
           </p>
           {mapError && (
             <button
@@ -214,6 +313,12 @@ export default function MapWithPricePins({ items = [], onSelectItem, height = "h
               Réessayer
             </button>
           )}
+        </div>
+      )}
+
+      {mapError && resolvedItems.length > 0 && (
+        <div className="absolute top-3 left-3 z-[500] rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold text-gray-600 shadow-sm backdrop-blur-sm">
+          Carte de secours activée
         </div>
       )}
 

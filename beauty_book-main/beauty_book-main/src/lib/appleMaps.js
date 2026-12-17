@@ -2,6 +2,22 @@ const MAPKIT_SCRIPT_URL = "https://cdn.apple-mapkit.com/mk/5.x.x/mapkit.js";
 
 let scriptPromise;
 let initializationPromise;
+let authorizationError;
+
+function getExpiredTokenError(token) {
+  try {
+    const encodedPayload = token.split('.')[1];
+    if (!encodedPayload) return null;
+    const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(window.atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    if (Number.isFinite(payload.exp) && payload.exp * 1000 <= Date.now()) {
+      return new Error("Apple Maps authorization failed (expired token).");
+    }
+  } catch {
+    // Let Apple validate tokens whose payload cannot be decoded locally.
+  }
+  return null;
+}
 
 function loadMapKitScript() {
   if (window.mapkit) return Promise.resolve(window.mapkit);
@@ -57,7 +73,8 @@ function initializeMapKit(mapkit, token) {
     }
 
     function onConfigurationError(event) {
-      finishWithError(new Error(`Apple Maps authorization failed (${event.status || "unknown"}).`));
+      authorizationError = new Error(`Apple Maps authorization failed (${event.status || "unknown"}).`);
+      finishWithError(authorizationError);
     }
 
     mapkit.addEventListener("configuration-change", onConfigurationChange);
@@ -83,6 +100,13 @@ export function loadAppleMaps() {
   const token = import.meta.env.VITE_APPLE_MAPS_TOKEN?.trim();
   if (!token) {
     return Promise.reject(new Error("VITE_APPLE_MAPS_TOKEN is not configured."));
+  }
+  if (authorizationError) return Promise.reject(authorizationError);
+
+  const expiredTokenError = getExpiredTokenError(token);
+  if (expiredTokenError) {
+    authorizationError = expiredTokenError;
+    return Promise.reject(expiredTokenError);
   }
 
   return loadMapKitScript().then((mapkit) => initializeMapKit(mapkit, token));

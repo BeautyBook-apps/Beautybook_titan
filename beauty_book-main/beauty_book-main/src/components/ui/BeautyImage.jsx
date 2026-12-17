@@ -3,7 +3,7 @@ import { IMAGE_PLACEHOLDER, imageSource, isMissingImage } from '@/lib/imageFallb
 
 // Keeps the original img box/ref and retries when its source changes.
 // A fallback is visual only: it never invokes a photo editor's onLoad callback.
-const BeautyImage = forwardRef(function BeautyImage({ src, srcSet, alt = '', style, onError, onLoad, className = '', ...props }, ref) {
+const BeautyImage = forwardRef(function BeautyImage({ src, srcSet, alt = '', style, onError, onLoad, className = '', fetchPriority, ...props }, ref) {
   const source = imageSource(src);
   const sources = imageSource(srcSet);
   const identity = source + '\n' + sources;
@@ -16,6 +16,7 @@ const BeautyImage = forwardRef(function BeautyImage({ src, srcSet, alt = '', sty
   return <img
     {...props}
     ref={ref}
+    fetchpriority={fetchPriority}
     key={identity + (fallback ? ':fallback' : ':image')}
     src={fallback ? IMAGE_PLACEHOLDER : source || undefined}
     srcSet={fallback ? undefined : sources || undefined}
