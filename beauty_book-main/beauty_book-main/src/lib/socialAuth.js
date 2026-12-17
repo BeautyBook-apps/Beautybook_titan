@@ -76,7 +76,7 @@ export async function startSocialAuth(client, provider, { mode = 'login', origin
   });
 
   if (error) {
-    if (storage) storage.removeItem(OAUTH_INTENT_KEY);
+    clearStoredOAuthIntent(storage);
     throw new Error('Impossible de démarrer la connexion. Réessayez.');
   }
 
