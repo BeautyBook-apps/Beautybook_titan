@@ -1,4 +1,4 @@
-import { readOAuthIntent, OAUTH_INTENT_KEY } from '@/lib/socialAuth';
+import { clearStoredOAuthIntent, readOAuthIntent } from '@/lib/socialAuth';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -26,8 +26,8 @@ export default function AuthCallback() {
       if (disposed || handling) return;
       handling = true;
       try {
-        const intent = readOAuthIntent(sessionStorage);
-        sessionStorage.removeItem(OAUTH_INTENT_KEY);
+        const intent = readOAuthIntent(sessionStorage) || readOAuthIntent(localStorage);
+        clearStoredOAuthIntent(sessionStorage);
 
         // Apple does not return a name through the regular OAuth flow. Keep
         // social signup inside the existing onboarding so the profile is

@@ -1,5 +1,24 @@
 export const OAUTH_INTENT_KEY = 'bb_oauth_intent';
 export const OAUTH_INTENT_TTL = 30 * 60 * 1000;
+
+function mirrorOAuthIntent(storage, value) {
+  try { storage?.setItem(OAUTH_INTENT_KEY, value); } catch { /* storage can be unavailable in private mode */ }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && window.localStorage !== storage) {
+      window.localStorage.setItem(OAUTH_INTENT_KEY, value);
+    }
+  } catch { /* ignore storage restrictions */ }
+}
+
+export function clearStoredOAuthIntent(storage) {
+  try { storage?.removeItem(OAUTH_INTENT_KEY); } catch { /* ignore storage restrictions */ }
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && window.localStorage !== storage) {
+      window.localStorage.removeItem(OAUTH_INTENT_KEY);
+    }
+  } catch { /* ignore storage restrictions */ }
+}
+
 export function readOAuthIntent(storage, now = Date.now()) {
   try {
     const intent = JSON.parse(storage.getItem(OAUTH_INTENT_KEY) || 'null');
@@ -28,7 +47,7 @@ export async function getSocialProviders(client, fetchImpl = fetch) {
   return { google: true, apple: false };
 }
 
-export async function startSocialAuth(client, provider, { mode = 'login', origin, storage, redirect, fetchImpl } = {}) {
+export async function startSocialAuth(client, provider, { mode = 'login', origin, callbackUrl, storage, redirect, fetchImpl } = {}) {
   if (!['google','apple'].includes(provider)) throw new Error('Connexion non prise en charge.');
   
   // Force HTTP pour localhost — Google OAuth autorise explicitement http://localhost
@@ -36,9 +55,9 @@ export async function startSocialAuth(client, provider, { mode = 'login', origin
   if (safeOrigin.includes('localhost:') || safeOrigin.includes('127.0.0.1:')) {
     safeOrigin = safeOrigin.replace(/^https:/i, 'http:');
   }
-  const callback = new URL('/auth/callback', safeOrigin);
+  const callback = callbackUrl ? new URL(callbackUrl) : new URL('/auth/callback', safeOrigin);
   if (storage) {
-    storage.setItem(OAUTH_INTENT_KEY, JSON.stringify({ provider, mode, createdAt: Date.now() }));
+    mirrorOAuthIntent(storage, JSON.stringify({ provider, mode, createdAt: Date.now() }));
   }
 
   const { data, error } = await client.auth.signInWithOAuth({
@@ -63,7 +82,7 @@ export async function startSocialAuth(client, provider, { mode = 'login', origin
 
   if (data?.url) {
     if (redirect) {
-      redirect(data.url);
+      await redirect(data.url);
     } else {
       window.location.assign(data.url);
     }
