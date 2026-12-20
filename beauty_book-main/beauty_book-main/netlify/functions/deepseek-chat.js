@@ -2,6 +2,7 @@
 import { toNetlify } from './_adapter.js';
 
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
+const XAI_KEY = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
 
 function cleanMessages(messages, systemPrompt) {
   const result = [];
@@ -31,6 +32,37 @@ function cleanMessages(messages, systemPrompt) {
   return result;
 }
 
+async function requestProvider({ url, key, payload, provider }) {
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${key}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45000),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok) {
+      return {
+        ok: false,
+        status: upstream.status,
+        error: data?.error?.message || `Erreur ${provider} (${upstream.status})`,
+        code: `${provider.toUpperCase()}_ERROR`,
+      };
+    }
+    return { ok: true, data };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 502,
+      error: error?.name === 'TimeoutError' ? `Délai dépassé avec ${provider}.` : `Impossible de joindre ${provider}.`,
+      code: `${provider.toUpperCase()}_UNREACHABLE`,
+    };
+  }
+}
+
 export default toNetlify(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -45,9 +77,9 @@ export default toNetlify(async (req, res) => {
     return res.status(405).json({ error: 'Méthode non autorisée.' });
   }
 
-  if (!DEEPSEEK_KEY) {
+  if (!DEEPSEEK_KEY && !XAI_KEY) {
     return res.status(503).json({
-      error: 'Le service IA est momentanément indisponible.',
+      error: 'Configurez DEEPSEEK_API_KEY ou XAI_API_KEY dans les variables du serveur.',
       code: 'AI_NOT_CONFIGURED',
     });
   }
@@ -64,42 +96,48 @@ export default toNetlify(async (req, res) => {
   }
 
   const maxTokens = Math.min(Math.max(parseInt(body.max_tokens, 10) || 800, 50), 2000);
-  const payload = {
-    // `deepseek-flash` is not consistently available on the public
-    // DeepSeek chat endpoint. `deepseek-chat` is the stable chat model.
-    model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
-    messages,
-    max_tokens: maxTokens,
-    temperature: 0.7,
-  };
+  const providers = [
+    DEEPSEEK_KEY && {
+      name: 'DeepSeek',
+      key: DEEPSEEK_KEY,
+      url: 'https://api.deepseek.com/chat/completions',
+      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+    },
+    XAI_KEY && {
+      name: 'xAI',
+      key: XAI_KEY,
+      url: 'https://api.x.ai/v1/chat/completions',
+      model: process.env.XAI_CHAT_MODEL || 'grok-4-1-fast-non-reasoning',
+    },
+  ].filter(Boolean);
 
-  try {
-    const upstream = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${DEEPSEEK_KEY}`,
+  let failure = null;
+  for (const provider of providers) {
+    const result = await requestProvider({
+      url: provider.url,
+      key: provider.key,
+      provider: provider.name,
+      payload: {
+        model: provider.model,
+        messages,
+        max_tokens: maxTokens,
+        temperature: 0.7,
       },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(40000),
     });
-
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      const msg = data?.error?.message || `Erreur DeepSeek (${upstream.status})`;
-      return res.status(upstream.status).json({ error: msg, code: 'DEEPSEEK_ERROR' });
+    if (result.ok) {
+      const content = result.data?.choices?.[0]?.message?.content || '';
+      return res.status(200).json({
+        content,
+        model: result.data?.model || provider.model,
+        usage: result.data?.usage,
+      });
     }
-
-    const content = data?.choices?.[0]?.message?.content || '';
-    return res.status(200).json({
-      content,
-      model: data?.model || 'deepseek-chat',
-      usage: data?.usage,
-    });
-  } catch (err) {
-    return res.status(502).json({
-      error: err?.message || 'Impossible de joindre DeepSeek.',
-      code: 'DEEPSEEK_UNREACHABLE',
-    });
+    failure = result;
   }
+
+  const status = failure?.status === 429 ? 429 : 502;
+  return res.status(status).json({
+    error: failure?.error || 'Le service IA est momentanément indisponible.',
+    code: failure?.code || 'AI_PROVIDER_ERROR',
+  });
 });

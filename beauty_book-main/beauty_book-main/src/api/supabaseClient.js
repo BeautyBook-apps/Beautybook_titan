@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 
 const rawUrl = import.meta.env.VITE_SUPABASE_URL || 'https://vimusrczrjvefsbljtmf.supabase.co';
 const supabaseUrl = String(rawUrl).trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
@@ -6,7 +8,7 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZpbXVzcmN6cmp2ZWZzYmxqdG1mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE5ODg1MDksImV4cCI6MjA5NzU2NDUwOX0.2fSiqWfYKs3fadwRkS9Nvdq9b9JqnsmtMTHg-wN5m6k';
 
 function isNativeRuntime() {
-  return Boolean(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.());
+  return Boolean(Capacitor.isNativePlatform?.());
 }
 
 function isMobileBrowser() {
@@ -21,6 +23,36 @@ function isMobileBrowser() {
 // desktop and native Capacitor keep the stronger PKCE flow.
 const browserAuthFlow = isMobileBrowser() ? 'implicit' : 'pkce';
 
+// Capacitor's WebView localStorage is usually persistent, but it can be lost
+// when the mobile OS kills the WebView while the app is in the background.
+// Preferences is backed by the native key-value store and survives that
+// lifecycle. Keep localStorage as a fallback and migrate an existing session
+// the first time the native app starts after this change.
+const nativeAuthStorage = isNativeRuntime() ? {
+  async getItem(key) {
+    try {
+      const { value } = await Preferences.get({ key });
+      if (value !== null && value !== undefined) return value;
+
+      const fallback = window.localStorage.getItem(key);
+      if (fallback !== null) {
+        await Preferences.set({ key, value: fallback });
+      }
+      return fallback;
+    } catch {
+      try { return window.localStorage.getItem(key); } catch { return null; }
+    }
+  },
+  async setItem(key, value) {
+    try { await Preferences.set({ key, value }); } catch {}
+    try { window.localStorage.setItem(key, value); } catch {}
+  },
+  async removeItem(key) {
+    try { await Preferences.remove({ key }); } catch {}
+    try { window.localStorage.removeItem(key); } catch {}
+  },
+} : undefined;
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey,
   {
     auth: {
@@ -28,6 +60,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey,
       autoRefreshToken: true,
       detectSessionInUrl: true,
       flowType: browserAuthFlow,
+      ...(nativeAuthStorage ? { storage: nativeAuthStorage } : {}),
     },
     realtime: {
       params: {

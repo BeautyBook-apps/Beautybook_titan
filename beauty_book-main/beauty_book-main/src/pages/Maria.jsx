@@ -782,7 +782,10 @@ export default function Maria() {
     if (!mariaMountedRef.current) return;
     // Sans fournisseur vocal configuré, le navigateur est le fallback attendu
     // : ne déclenche pas une requête /api/ai/tts vouée à renvoyer 500.
-    if (voiceboxReady === false) {
+    // While the server capability check is still running, use the browser
+    // voice immediately instead of sending a request to an unconfigured TTS
+    // endpoint. A configured server voice will be used on the next response.
+    if (voiceboxReady !== true) {
       speakWithWebSpeech(text, msgIndex, withTyping);
       return;
     }
