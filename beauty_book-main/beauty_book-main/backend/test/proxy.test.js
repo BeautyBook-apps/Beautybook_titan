@@ -181,3 +181,39 @@ test('netlify api works standalone without BEAUTYBOOK_BACKEND_URL for AI image j
   if(oldFal===undefined)delete process.env.FAL_KEY;else process.env.FAL_KEY=oldFal;
  }
 });
+
+test('netlify api serves the authenticated cart without the full backend',async()=>{
+ const oldFetch=globalThis.fetch,oldBase=process.env.BEAUTYBOOK_BACKEND_URL,oldUrl=process.env.SUPABASE_URL,oldService=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const userId='11111111-1111-1111-1111-111111111111';
+ const productId='22222222-2222-2222-2222-222222222222';
+ let cart=null;
+ try{
+  delete process.env.BEAUTYBOOK_BACKEND_URL;
+  process.env.SUPABASE_URL='https://supabase.test.invalid';
+  process.env.SUPABASE_SERVICE_ROLE_KEY='service-key-test';
+  globalThis.fetch=async(url,options={})=>{
+   if(url==='https://supabase.test.invalid/auth/v1/user')return Response.json({id:userId,email:'user@test.invalid'});
+   if(url.startsWith('https://supabase.test.invalid/rest/v1/bb_carts')){
+    const method=(options.method||'GET').toUpperCase();
+    if(method==='GET')return Response.json(cart?[cart]:[]);
+    if(method==='POST'){cart={user_id:userId,items:[]};return Response.json([],{status:201});}
+    if(method==='PATCH'){cart={...cart,...JSON.parse(options.body)};return new Response(null,{status:204});}
+   }
+   if(url.startsWith('https://supabase.test.invalid/rest/v1/Produit'))return Response.json([{id:productId,name:'Sérum test',price:12.5,images:[],image_url:null,brand:'BeautyBook',status:'actif',stock:4}]);
+   throw new Error('Unexpected URL in cart test: '+url);
+  };
+
+  const empty=await netlifyApi(new Request('https://beautybook.netlify.app/.netlify/functions/api/cart',{method:'GET',headers:{authorization:'Bearer user-jwt'}}));
+  assert.equal(empty.status,200);
+  assert.deepEqual((await empty.json()).panier.items,[]);
+
+  const added=await netlifyApi(new Request('https://beautybook.netlify.app/.netlify/functions/api/cart',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer user-jwt'},body:JSON.stringify({action:'add',item:{produit_id:productId,quantity:2}})}));
+  assert.equal(added.status,200);
+  assert.deepEqual((await added.json()).panier.items.map(({produit_id,quantity,name,price})=>({produit_id,quantity,name,price})),[{produit_id:productId,quantity:2,name:'Sérum test',price:12.5}]);
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldBase===undefined)delete process.env.BEAUTYBOOK_BACKEND_URL;else process.env.BEAUTYBOOK_BACKEND_URL=oldBase;
+  if(oldUrl===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=oldUrl;
+  if(oldService===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldService;
+ }
+});

@@ -138,6 +138,99 @@ async function supabaseRest(path, { method = 'GET', body, prefer, headers = {} }
   return text ? JSON.parse(text) : null;
 }
 
+function normalizeCartItems(items) {
+  assert(Array.isArray(items), 400, 'INVALID_CART', 'Le panier est invalide.');
+  const grouped = new Map();
+  for (const item of items) {
+    const id = String(item?.product_id || item?.produit_id || '');
+    const quantity = Number(item?.quantity);
+    assert(UUID_RE.test(id) && Number.isInteger(quantity) && quantity > 0 && quantity <= 1000, 400, 'INVALID_CART_ITEM', 'Produit ou quantité invalide.');
+    const total = (grouped.get(id) || 0) + quantity;
+    assert(total <= 1000, 400, 'INVALID_CART_ITEM', 'Quantité trop importante.');
+    grouped.set(id, total);
+  }
+  return [...grouped.entries()].map(([product_id, quantity]) => ({ product_id, quantity }));
+}
+
+async function cartProducts(items) {
+  if (!items.length) return new Map();
+  const ids = items.map(item => item.product_id).join(',');
+  const rows = await supabaseRest(`Produit?id=in.(${ids})&select=id,name,price,images,image_url,brand,status,stock,min_qty`);
+  return new Map((rows || []).map(product => [product.id, product]));
+}
+
+function presentCart(items, products) {
+  return {
+    panier: {
+      items: items.map(item => {
+        const product = products.get(item.product_id);
+        return {
+          ...item,
+          produit_id: item.product_id,
+          name: product?.name || 'Produit indisponible',
+          price: product ? Number(product.price) : null,
+          image_url: product?.images?.[0] || product?.image_url,
+          brand: product?.brand,
+          available: Boolean(product && product.status === 'actif' && Number(product.stock) >= item.quantity),
+        };
+      }),
+    },
+  };
+}
+
+async function serverlessCart(user, payload = null) {
+  const userFilter = encodeURIComponent(user.id);
+  let rows = await supabaseRest(`bb_carts?user_id=eq.${userFilter}&select=items&limit=1`);
+  let items = normalizeCartItems(rows?.[0]?.items || []);
+
+  if (!rows?.[0]) {
+    await supabaseRest('bb_carts', {
+      method: 'POST',
+      prefer: 'resolution=ignore-duplicates,return=minimal',
+      body: { user_id: user.id, items: [] },
+    });
+  }
+
+  if (payload !== null) {
+    const action = payload?.action;
+    const item = payload?.item || {};
+    const id = String(item.product_id || item.produit_id || '');
+    assert(['add', 'merge', 'remove', 'increment', 'decrement', 'clear'].includes(action), 400, 'INVALID_CART_ACTION', 'Action de panier invalide.');
+
+    if (action === 'clear') {
+      items = [];
+    } else {
+      assert(UUID_RE.test(id), 400, 'INVALID_PRODUCT', 'Produit invalide.');
+      const old = items.find(row => row.product_id === id);
+      if (action === 'remove') {
+        items = items.filter(row => row.product_id !== id);
+      } else {
+        const requested = Number.isInteger(Number(item.quantity)) && Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+        const quantity = action === 'merge'
+          ? Math.max(old?.quantity || 0, requested)
+          : action === 'add'
+            ? (old?.quantity || 0) + requested
+            : action === 'increment'
+              ? (old?.quantity || 0) + 1
+              : Math.max(1, (old?.quantity || 1) - 1);
+        assert(quantity <= 1000, 400, 'INVALID_CART_ITEM', 'Quantité trop importante.');
+        const products = await cartProducts([{ product_id: id, quantity }]);
+        const product = products.get(id);
+        assert(product && product.status === 'actif' && Number(product.stock) >= quantity, 409, 'PRODUCT_UNAVAILABLE', 'Produit indisponible ou stock insuffisant.');
+        items = normalizeCartItems([...items.filter(row => row.product_id !== id), { product_id: id, quantity }]);
+      }
+    }
+
+    await supabaseRest(`bb_carts?user_id=eq.${userFilter}`, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: { items, updated_at: new Date().toISOString() },
+    });
+  }
+
+  return presentCart(items, await cartProducts(items));
+}
+
 async function storageUpload(path, bytes, contentType) {
   const { url, serviceKey } = supabaseConfig();
   const encodedPath = path.split('/').map(encodeURIComponent).join('/');
@@ -408,6 +501,10 @@ export async function serverlessApiHandler(req, res) {
     }
 
     const user = await authenticate(req);
+
+    if ((req.method === 'GET' || req.method === 'POST') && path === '/api/cart') {
+      return res.status(200).json(await serverlessCart(user, req.method === 'POST' ? jsonBody(req) : null));
+    }
 
     if(req.method==='POST' && (path==='/api/ai/tts' || path==='/api/ai/voicebox-speak')) {
       const audio=await deepseekSpeech(jsonBody(req).text);
