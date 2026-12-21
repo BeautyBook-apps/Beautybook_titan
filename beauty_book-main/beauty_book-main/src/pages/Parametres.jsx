@@ -193,7 +193,7 @@ export default function Parametres() {
               else { logout(true); }
             }}
           />
-          <SettingRow icon={UserPlus} iconBg="bg-green-50" iconColor="text-green-500" label="Ajouter un compte" sublabel="Se connecter avec un autre email" onClick={() => { logout(false); window.location.href = "/connexion"; }} />
+          <SettingRow icon={UserPlus} iconBg="bg-green-50" iconColor="text-green-500" label="Ajouter un compte" sublabel="Se connecter avec un autre email" onClick={async () => { await logout(false); window.location.href = "/connexion"; }} />
         </div>
 
         {/* Modal switch de compte */}
@@ -217,7 +217,7 @@ export default function Parametres() {
                     <ChevronRight className="w-4 h-4 text-gray-300" />
                   </button>
                 ))}
-                <button onClick={() => { setShowAccountSwitch(false); logout(false); window.location.href = "/connexion"; }}
+                <button onClick={async () => { setShowAccountSwitch(false); await logout(false); window.location.href = "/connexion"; }}
                   className="w-full flex items-center gap-4 bg-blue-50 rounded-2xl p-4 active:scale-[0.99] transition-all">
                   <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center shrink-0">
                     <UserPlus className="w-5 h-5 text-blue-500" />

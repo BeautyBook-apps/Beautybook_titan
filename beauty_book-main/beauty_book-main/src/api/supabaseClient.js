@@ -53,10 +53,21 @@ const nativeAuthStorage = isNativeRuntime() ? {
   },
 } : undefined;
 
+// Match Supabase's default key so existing installed sessions are preserved.
+const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
+
+export async function clearPersistedAuthSession() {
+  for (const key of [authStorageKey, `${authStorageKey}-user`, `${authStorageKey}-code-verifier`]) {
+    if (nativeAuthStorage) await nativeAuthStorage.removeItem(key);
+    else { try { window.localStorage.removeItem(key); } catch { /* storage unavailable */ } }
+  }
+}
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey,
   {
     auth: {
       persistSession: true,
+      storageKey: authStorageKey,
       autoRefreshToken: true,
       detectSessionInUrl: true,
       flowType: browserAuthFlow,

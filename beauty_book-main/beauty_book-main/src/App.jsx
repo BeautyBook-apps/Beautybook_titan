@@ -192,7 +192,7 @@ function ExternalApplication({ kind }) {
   return <main className="min-h-screen grid place-items-center p-6"><div className="text-center"><h1 className="text-2xl font-bold">BeautyBook {kind === 'admin' ? 'Administration' : 'Vendeur'}</h1><p className="my-4">Votre espace dispose de son application dédiée.</p>{target ? <a className="inline-block rounded-xl bg-orange-600 px-5 py-3 text-white" href={target}>Ouvrir l’application</a> : <p>Contactez votre responsable pour obtenir l’adresse de connexion.</p>}</div></main>;
 }
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, isAuthenticated, profile } = useAuth();
+  const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, isAuthenticated, profile, retrySession } = useAuth();
   const [onboarded, setOnboarded] = useState(() => !!localStorage.getItem("bb_onboarded"));
   const [showGlobalAuthModal, setShowGlobalAuthModal] = useState(false);
   const location = useLocation();
@@ -313,6 +313,16 @@ const AuthenticatedApp = () => {
   // Afficher le loading UNIQUEMENT pour les routes normales (pas admin/vendeur)
   if (!isSpecialRoute && (isLoadingPublicSettings || isLoadingAuth)) {
     return <LoadingScreen message="Initialisation de votre espace..." />;
+  }
+
+  if (!isSpecialRoute && !isAuthPage && !isAuthenticated && authError?.type === 'session_unavailable') {
+    return (
+      <main className="min-h-[100dvh] flex flex-col items-center justify-center gap-5 p-6 text-center bg-white">
+        <h1 className="text-xl font-bold">Reconnexion en cours</h1>
+        <p role="status" className="max-w-sm text-gray-600">{authError.message}</p>
+        <button type="button" onClick={retrySession} className="rounded-xl bg-orange-600 px-6 py-3 font-bold text-white">Réessayer maintenant</button>
+      </main>
+    );
   }
 
   // Handle authentication errors

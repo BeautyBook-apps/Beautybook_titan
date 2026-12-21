@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import { entities, uploadFile, fetchProduits } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
+import { useAuth } from '@/lib/AuthContext';
 import {
   Package, ShoppingBag, TrendingUp, Truck, Bell, Star,
   Plus, Pencil, Trash2, X, Upload, Loader2, Check,
@@ -844,6 +845,7 @@ function ReclamationsTab() {
 // ── Main Vendeur Dashboard ───────────────────────────────────────────────────
 export default function VendeurDashboard() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const [auth, setAuth] = useState(sessionStorage.getItem("bb_vendeur_email") || null);
   const [activeTab, setActiveTab] = useState("stats");
   // Stats du dashboard : affichage direct depuis le cache, refresh en arrière-plan.
@@ -892,7 +894,7 @@ export default function VendeurDashboard() {
             <p className="text-gray-400 text-[10px]">{auth}</p>
           </div>
         </div>
-        <button onClick={() => { sessionStorage.removeItem("bb_vendeur_email"); supabase.auth.signOut(); setAuth(null); navigate("/vendeur/login"); }}
+        <button onClick={async () => { sessionStorage.removeItem("bb_vendeur_email"); await logout(false); setAuth(null); navigate("/vendeur/login"); }}
           className="flex items-center gap-1.5 text-red-500 text-[12px] font-black">
           <LogOut className="w-4 h-4" /> Quitter
         </button>

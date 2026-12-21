@@ -43,7 +43,7 @@ if (rootElement) {
         <p style="font-size:40px;margin-bottom:16px;">✨</p>
         <p style="font-size:17px;font-weight:800;color:#111;margin-bottom:8px;">Chargement de BeautyBook</p>
         <p style="font-size:13px;color:#666;margin-bottom:24px;max-width:320px;">Une mise à jour récente est prête. Cliquez ci-dessous pour rafraîchir l'application.</p>
-        <button onclick="localStorage.clear();sessionStorage.clear();if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(r=>r.forEach(s=>s.unregister()));}location.reload(true);" style="background:#FF6B00;color:#fff;font-size:14px;font-weight:800;padding:12px 32px;border-radius:16px;border:none;cursor:pointer;box-shadow:0 10px 20px rgba(255,107,0,0.25);">
+        <button onclick="if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(r=>r.forEach(s=>s.unregister()));}location.reload();" style="background:#FF6B00;color:#fff;font-size:14px;font-weight:800;padding:12px 32px;border-radius:16px;border:none;cursor:pointer;box-shadow:0 10px 20px rgba(255,107,0,0.25);">
           Actualiser maintenant
         </button>
       </div>

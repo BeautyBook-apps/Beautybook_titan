@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
-import { supabase } from '@/api/supabaseClient';
-import { clearAuthSessionBackup, persistAuthSessionBackup, restoreAuthSessionBackup } from '@/lib/authSessionBackup';
+import { supabase, clearPersistedAuthSession } from '@/api/supabaseClient';
+import { createAuthSessionLifecycle } from '@/lib/authSessionLifecycle';
 
 const AuthContext = createContext();
 
@@ -16,7 +16,7 @@ export const AuthProvider = ({ children }) => {
 
   const activeUser = useRef(null);
   const profileRequest = useRef(0);
-  const manualLogout = useRef(false);
+  const sessionLifecycle = useRef(null);
 
   const clearAllUserCaches = () => {
     try {
@@ -66,12 +66,6 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let disposed = false;
-    let eventReceived = false;
-    let restorePromise = null;
-    const restoreBackup = () => {
-      if (!restorePromise) restorePromise = restoreAuthSessionBackup(supabase.auth);
-      return restorePromise;
-    };
     // Supabase dispatches auth events under its session lock. Database calls run in a separate effect.
     const applySession = (session) => {
       if (disposed) return;
@@ -91,62 +85,33 @@ export const AuthProvider = ({ children }) => {
       setIsLoadingAuth(false); 
       setAuthChecked(true);
     };
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      eventReceived = true;
-      if (session) {
-        manualLogout.current = false;
-        persistAuthSessionBackup(session);
-        applySession(session);
-        return;
-      }
-
-      if (manualLogout.current) {
-        applySession(null);
-        return;
-      }
-
-      // A stale/expired Supabase token can emit SIGNED_OUT while the refresh
-      // token is still valid. Rehydrate that session before exposing a login
-      // state. An explicit logout removes the backup before signOut(), so it
-      // still remains the only way to clear the persisted session.
-      void restoreBackup().then(restored => {
+    const lifecycle = createAuthSessionLifecycle({
+      auth: supabase.auth,
+      onSession: applySession,
+      clearPersistedSession: clearPersistedAuthSession,
+      onUnavailable: () => {
         if (disposed) return;
-        if (restored) applySession(restored);
-        else applySession(null);
-      });
+        setIsLoadingAuth(false);
+        setAuthError({ type: 'session_unavailable', message: 'Connexion momentanément indisponible. Votre session sera récupérée dès le retour du réseau.' });
+      },
     });
-    supabase.auth.getSession().then(async ({ data, error }) => {
-      if (disposed) return;
-      if (data?.session) {
-        persistAuthSessionBackup(data.session);
-        if (!eventReceived || activeUser.current !== data.session.user?.id) applySession(data.session);
-        return;
-      }
-      if (eventReceived && activeUser.current) return;
-      // A WebView/browser can briefly lose access to its storage after being
-      // closed. Restore the last valid Supabase session before showing a login
-      // screen. The backup is removed only by an explicit logout.
-      const restored = await restoreBackup();
-      if (disposed) return;
-      if (restored) applySession(restored);
-      else {
-        applySession(null);
-        if (error) setAuthError({ type: 'session_unavailable', message: 'Session indisponible. Réessayez.' });
-      }
-    }).catch(() => {
-      if (!disposed) {
-        if (eventReceived && activeUser.current) return;
-        void restoreBackup().then(restored => {
-          if (disposed) return;
-          if (restored) applySession(restored);
-          else {
-            applySession(null);
-            setAuthError({ type: 'session_unavailable', message: 'Session indisponible. Réessayez.' });
-          }
-        });
-      }
-    });
-    return () => { disposed = true; activeUser.current = null; ++profileRequest.current; subscription.unsubscribe(); };
+    sessionLifecycle.current = lifecycle;
+    const resume = () => { void lifecycle.resume(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') resume(); };
+    window.addEventListener('online', resume);
+    window.addEventListener('pageshow', resume);
+    document.addEventListener('visibilitychange', onVisible);
+    resume();
+    return () => {
+      disposed = true;
+      lifecycle.dispose();
+      sessionLifecycle.current = null;
+      window.removeEventListener('online', resume);
+      window.removeEventListener('pageshow', resume);
+      document.removeEventListener('visibilitychange', onVisible);
+      activeUser.current = null;
+      ++profileRequest.current;
+    };
   }, []);
 
   useEffect(() => { 
@@ -161,9 +126,7 @@ export const AuthProvider = ({ children }) => {
   }, [user?.id, user?.email, profile?.id, profile?.email]);
 
   const logout = async (shouldRedirect = true) => {
-    manualLogout.current = true;
-    clearAuthSessionBackup();
-    try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
+    await sessionLifecycle.current?.signOut();
     activeUser.current = null; 
     ++profileRequest.current;
     setUser(null); 
@@ -213,6 +176,7 @@ export const AuthProvider = ({ children }) => {
       logout,
       navigateToLogin,
       refreshUser,
+      retrySession: () => sessionLifecycle.current?.resume(),
     }}>
       {children}
     </AuthContext.Provider>

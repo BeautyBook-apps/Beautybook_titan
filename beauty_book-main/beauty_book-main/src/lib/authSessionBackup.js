@@ -9,6 +9,7 @@ export function persistAuthSessionBackup(session) {
       expires_at: session.expires_at || null,
       saved_at: Date.now(),
     }));
+    localStorage.removeItem('bb_auth_session_backup_v1');
     return true;
   } catch {
     return false;
@@ -23,29 +24,25 @@ export function clearAuthSessionBackup() {
   } catch { /* storage unavailable */ }
 }
 
+export function readAuthSessionBackup() {
+  for (const key of [AUTH_SESSION_BACKUP_KEY, 'bb_auth_session_backup_v1']) {
+    try {
+      const backup = JSON.parse(localStorage.getItem(key) || 'null');
+      if (backup?.access_token && backup?.refresh_token) return backup;
+    } catch { /* Try the migration source if this record is corrupt. */ }
+  }
+  return null;
+}
+
 export async function restoreAuthSessionBackup(auth) {
-  let backup;
-  try {
-    // Keep the first backup key as a migration source for users who were
-    // already signed in before the stronger persistence patch was deployed.
-    backup = JSON.parse(
-      localStorage.getItem(AUTH_SESSION_BACKUP_KEY) ||
-      localStorage.getItem('bb_auth_session_backup_v1') ||
-      'null'
-    );
-  } catch {
-    return null;
-  }
-  if (!backup?.access_token || !backup?.refresh_token) return null;
-  try {
-    const { data, error } = await auth.setSession({
-      access_token: backup.access_token,
-      refresh_token: backup.refresh_token,
-    });
-    if (error || !data?.session) return null;
-    persistAuthSessionBackup(data.session);
-    return data.session;
-  } catch {
-    return null;
-  }
+  const backup = readAuthSessionBackup();
+  if (!backup) return null;
+  const { data, error } = await auth.setSession({
+    access_token: backup.access_token,
+    refresh_token: backup.refresh_token,
+  });
+  // A network failure is not a missing session. Let the caller retry without
+  // deleting the refresh token or presenting a sign-in screen.
+  if (error) throw error;
+  return data?.session || null;
 }
