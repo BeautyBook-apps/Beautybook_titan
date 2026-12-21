@@ -72,6 +72,6 @@ test('visual search returns only matching registered products, never model-inven
  const database={query:async(sql,p)=>{params=p;return {rows:[{id:'registered',name:'Chemise',images:['https://image.test.invalid/product.png'],price:20}]};}};
  const response=data=>async()=>({output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(data)}]}]});
  const search=createImageSearch(database,response({detected_items:[{type:'chemise',color:'blanc'}],products:[{id:'invented'}]}));
- const result=await search({image_url:input.user_photo});assert.equal(result.products[0].id,'registered');assert.deepEqual(params,['actif','active',['%chemise%']]);
+ const result=await search({image_url:input.user_photo});assert.equal(result.products[0].id,'registered');assert.deepEqual(params,['actif','active',['%chemise%','%blanc%']]);
  await assert.rejects(createImageSearch(database,response({detected_items:'invalid'}))({image_url:input.user_photo}),{code:'INVALID_AI_RESULT'});
 });

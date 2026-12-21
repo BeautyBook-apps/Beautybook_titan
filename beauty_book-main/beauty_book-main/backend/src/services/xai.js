@@ -3,8 +3,12 @@ import { getSalonServices, getAvailableSlots } from '../../../api/_lib/salonData
 
 const XAI_URL = 'https://api.x.ai/v1';
 
+function envValue(name) {
+  return String(process.env[name] || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
 function apiKey() {
-  return process.env.XAI_API_KEY || process.env.GROK_API_KEY;
+  return envValue('XAI_API_KEY') || envValue('GROK_API_KEY');
 }
 
 async function request(path, options = {}) {
@@ -26,14 +30,15 @@ async function request(path, options = {}) {
 }
 
 async function chatRequest(payload) {
-  if (process.env.DEEPSEEK_API_KEY) {
+  const deepseekKey = envValue('DEEPSEEK_API_KEY');
+  if (deepseekKey) {
     try {
       const response = await fetch('https://api.deepseek.com/chat/completions', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${deepseekKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
-          model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+          model: envValue('DEEPSEEK_MODEL') || 'deepseek-chat',
         }),
         signal: AbortSignal.timeout(180000),
       });

@@ -4,14 +4,42 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronRight, LoaderCircle, Minus, Package, Plus, RefreshCw, ShoppingBag, Trash2, Truck } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
 import { supabase } from '@/api/supabaseClient';
-import { createShopifyCheckout } from '@/api/shopifyClient';
+import { createShopifyCheckout, fetchShopifyProducts } from '@/api/shopifyClient';
 import { useTheme } from '@/hooks/useTheme';
 import './Recherche.css';
 import './Panier.css';
 
 const money = (value) => Number(value || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const isBeautyBookProduct = (id) => /^[a-f0-9-]{36}$/i.test(String(id || ''));
+const isShopifyVariant = (id) => /^gid:\/\/shopify\/ProductVariant\/\d+$/.test(String(id || ''));
+const isShopifyProduct = (id) => /^gid:\/\/shopify\/Product\/\d+$/.test(String(id || ''));
 const localItems = () => { try { return JSON.parse(localStorage.getItem('bb_local_cart') || '[]'); } catch { return []; } };
+
+async function repairLegacyPartnerItems(rows) {
+  return Promise.all(rows.map(async (item) => {
+    const currentVariant = item.variant_id || item.produit_id;
+    if (!item.shopify || isShopifyVariant(currentVariant)) return item;
+    const productId = item.shopify_product_id || item.produit_id;
+    if (!isShopifyProduct(productId)) return item;
+    try {
+      const product = (await fetchShopifyProducts({ productId }))?.data?.product;
+      const variant = product?.variants?.find(candidate => candidate.availableForSale) || product?.variants?.[0];
+      if (!variant?.id) return item;
+      return {
+        ...item,
+        produit_id: variant.id,
+        variant_id: variant.id,
+        shopify_product_id: productId,
+        price: variant.price ?? item.price,
+        image_url: variant.image?.url || item.image_url,
+        variant: variant.title || item.variant,
+        selectedOptions: variant.options || item.selectedOptions || {},
+      };
+    } catch {
+      return item;
+    }
+  }));
+}
 
 function saveLocal(rows) {
   localStorage.setItem('bb_local_cart', JSON.stringify(rows));
@@ -50,13 +78,13 @@ export default function Panier() {
       // only accepts UUID product IDs. Native BeautyBook products are merged
       // into the authenticated server cart below.
       const nativeItems = cached.filter((item) => isBeautyBookProduct(item.produit_id));
-      const partnerItems = cached.filter((item) => !isBeautyBookProduct(item.produit_id));
+      const partnerItems = await repairLegacyPartnerItems(cached.filter((item) => !isBeautyBookProduct(item.produit_id)));
 
       // A Shopify-only cart is already authoritative in local storage. Do not
       // call the BeautyBook cart endpoint in that case: it only accepts native
       // UUID products and would turn an otherwise usable cart into a 500 UI.
       if (!nativeItems.length && partnerItems.length) {
-        save(cached, partnerItems);
+        save(partnerItems, partnerItems);
         return;
       }
 
@@ -110,15 +138,16 @@ export default function Panier() {
       setError('Sélectionnez séparément les produits partenaires et BeautyBook pour finaliser le paiement.');
       return;
     }
-    if (partnerItems.length === 1) {
-      const item = partnerItems[0];
-      setBusy(item.produit_id);
+    if (partnerItems.length) {
+      setBusy('checkout');
       setError('');
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const { checkoutUrl } = await createShopifyCheckout({
-          variantId: item.variant_id || item.produit_id,
-          quantity: item.quantity,
+          items: partnerItems.map(item => ({
+            variantId: item.variant_id || item.produit_id,
+            quantity: item.quantity,
+          })),
           email: session?.user?.email,
           countryCode: 'FR',
         });

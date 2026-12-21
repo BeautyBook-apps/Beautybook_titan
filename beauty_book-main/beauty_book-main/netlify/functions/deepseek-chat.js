@@ -1,8 +1,9 @@
 // ─── Netlify Function : DeepSeek AI Proxy ──────────────────────────────────
 import { toNetlify } from './_adapter.js';
 
-const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
-const XAI_KEY = process.env.XAI_API_KEY || process.env.GROK_API_KEY;
+const cleanEnv = name => String(process.env[name] || '').trim().replace(/^['"]|['"]$/g, '');
+const DEEPSEEK_KEY = cleanEnv('DEEPSEEK_API_KEY');
+const XAI_KEY = cleanEnv('XAI_API_KEY') || cleanEnv('GROK_API_KEY');
 
 function cleanMessages(messages, systemPrompt) {
   const result = [];
@@ -101,13 +102,13 @@ export default toNetlify(async (req, res) => {
       name: 'DeepSeek',
       key: DEEPSEEK_KEY,
       url: 'https://api.deepseek.com/chat/completions',
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+      model: cleanEnv('DEEPSEEK_MODEL') || 'deepseek-chat',
     },
     XAI_KEY && {
       name: 'xAI',
       key: XAI_KEY,
       url: 'https://api.x.ai/v1/chat/completions',
-      model: process.env.XAI_CHAT_MODEL || 'grok-4-1-fast-non-reasoning',
+      model: cleanEnv('XAI_CHAT_MODEL') || 'grok-4-1-fast-non-reasoning',
     },
   ].filter(Boolean);
 

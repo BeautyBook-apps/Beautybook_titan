@@ -22,9 +22,9 @@ export function createImageSearch(database=db,generate=null){return async({image
  }
  let parsed;try{parsed=JSON.parse(String(responseText).replace(/^```(?:json)?\s*|\s*```$/g,''));}catch{throw new HttpError(502,'INVALID_AI_RESULT','La recherche visuelle n’a pas pu identifier des articles.');}
  assert(Array.isArray(parsed.detected_items)&&parsed.detected_items.length<=5&&parsed.detected_items.every(i=>i&&typeof i.type==='string'&&i.type.length<=60&&typeof i.color==='string'&&i.color.length<=40),502,'INVALID_AI_RESULT','Résultat visuel inexploitable.');
- const patterns=parsed.detected_items.map(i=>i.type.replace(/[%_\\]/g,'').trim()).filter(Boolean).map(s=>'%'+s+'%');
+ const patterns=[...new Set(parsed.detected_items.flatMap(i=>[i.type,i.color]).map(value=>String(value||'').replace(/[%_\\]/g,'').trim()).filter(value=>value.length>=2).map(value=>'%'+value+'%'))];
  if(!patterns.length)return {detected_items:[],products:[]};
- const {rows}=await database.query('SELECT p.id,p.name,p.brand,p.price,p.images FROM public."Produit" p JOIN public.bb_seller_accounts s ON s.user_id=p.seller_user_id WHERE p.status=$1 AND s.status=$2 AND (p.name ILIKE ANY($3::text[]) OR p.category ILIKE ANY($3::text[])) ORDER BY p.created_at DESC LIMIT 20',['actif','active',patterns]);
+ const {rows}=await database.query('SELECT p.id,p.name,p.brand,p.price,p.images,p.category,p.sub_category,p.tags FROM public."Produit" p JOIN public.bb_seller_accounts s ON s.user_id=p.seller_user_id WHERE p.status=$1 AND s.status=$2 AND (p.name ILIKE ANY($3::text[]) OR p.category ILIKE ANY($3::text[]) OR p.sub_category ILIKE ANY($3::text[]) OR p.brand ILIKE ANY($3::text[]) OR p.tags::text ILIKE ANY($3::text[])) ORDER BY p.created_at DESC LIMIT 20',['actif','active',patterns]);
  return {detected_items:parsed.detected_items,products:rows.map(p=>({...p,img:p.images?.[0]||'',url:'/produit/'+p.id}))};
 };}
 export const imageSearch=createImageSearch();

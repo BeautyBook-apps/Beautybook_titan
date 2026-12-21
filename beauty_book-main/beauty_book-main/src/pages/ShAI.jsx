@@ -1,6 +1,8 @@
 import BeautyImage from '@/components/ui/BeautyImage';
 import ImageJobHistory from '@/components/maria/ImageJobHistory';
 import PhotoAnalysis from '@/components/maria/PhotoAnalysis';
+import ResultImageActions from '@/components/ai/ResultImageActions';
+import VisualProductSearch from '@/components/ai/VisualProductSearch';
 import { fetchShopifyProducts } from "@/api/shopifyClient";
 import { useState, useRef, useEffect, Component } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -18,6 +20,8 @@ import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useTheme } from "@/hooks/useTheme";
 import { saveGeneratedImage } from "@/lib/saveGeneratedImage";
+import { productImageUrl, searchProductsByImage } from '@/lib/visualProductSearch';
+import { clearTemporaryPhoto, rememberTemporaryPhoto, readTemporaryPhoto } from '@/lib/temporaryPhoto';
 
 function imageUrl(value) {
   return typeof value === "string" ? value : value?.url || value?.src || value?.image_url || "";
@@ -205,6 +209,7 @@ function RetouchePanel({ imageUrl, onRestart }) {
           style={filterStyle}
           crossOrigin="anonymous"
         />
+        <ResultImageActions imageUrl={imageUrl} filename={`beautybook-styliste-ia-${Date.now()}.png`} />
         <div className="absolute top-3 left-3">
           <span className="bg-primary text-white text-[10px] font-black uppercase px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md shadow-primary/40">
             <Sparkles className="w-3 h-3" /> Styliste IA
@@ -387,6 +392,11 @@ function OutfitProductPicker({ slot, products, currentImage, onSelect, onUpload,
           <button type="button" onClick={onClose} aria-label="Fermer" className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600"><X className="h-4 w-4" /></button>
         </header>
         <div className="space-y-3 overflow-y-auto p-4">
+          <VisualProductSearch
+            catalog={products}
+            label={`Rechercher ${config.label.toLowerCase()} par photo`}
+            onSelect={product => { onSelect(product); onClose(); }}
+          />
           <label className="flex items-center gap-2 rounded-2xl bg-gray-100 px-3 py-2.5">
             <Search className="h-4 w-4 shrink-0 text-gray-400" />
             <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder={`Rechercher ${config.label.toLowerCase()}…`} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
@@ -491,6 +501,23 @@ function VariantSelector({ options, variants, selectedOptions, onChange }) {
   );
 }
 
+function findSelectedVariant(variants, selectedOptions) {
+  if (!Array.isArray(variants) || variants.length === 0) return null;
+  const selected = Object.entries(selectedOptions || {});
+  const exact = variants.find(variant => selected.length > 0
+    && selected.every(([name, value]) => variant.options?.some(option => option.name === name && option.value === value)));
+  return exact || variants.find(variant => variant.availableForSale) || variants[0];
+}
+
+function variantImage(variant) {
+  return variant?.image?.url || variant?.image?.src || variant?.image_url || '';
+}
+
+function variantLabel(variant, selectedOptions) {
+  const values = Object.values(selectedOptions || {}).filter(Boolean);
+  return variant?.title && variant.title !== 'Default Title' ? variant.title : values.join(' · ');
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // PRODUCT CARD
 // ─────────────────────────────────────────────────────────────────────────────
@@ -518,23 +545,23 @@ function ProductCard({ product, selected, onSelect }) {
 // CABINE D'ESSAYAGE
 // ─────────────────────────────────────────────────────────────────────────────
 const SHAI_DRAFT_KEY = 'shai_cabine_draft';
+const SHAI_CABINE_PHOTO_KEY = 'bb_shai_cabine_photo';
 
 function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const temporaryImages = useTemporaryImages();
   const [jobStatus, setJobStatus] = useState('preparing');
-  // ── Restore draft from localStorage ──
-  const loadDraft=()=>null;
-  const draft = useRef(loadDraft()).current;
+  const draft = useRef(null).current;
+  const restoredPhoto = readTemporaryPhoto(SHAI_CABINE_PHOTO_KEY);
 
   const [mode, setMode] = useState(draft?.mode || "article");
   const [showFavoris, setShowFavoris] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [userPhoto, setUserPhoto] = useState(draft?.userPhoto || null);
+  const [userPhoto, setUserPhoto] = useState(restoredPhoto || draft?.userPhoto || null);
   const [photoAnalysis, setPhotoAnalysis] = useState(draft?.photoAnalysis || null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(draft?.selectedProduct || preSelectedProduct || null);
   const [productVariants, setProductVariants] = useState(null);
-  const [selectedOptions, setSelectedOptions] = useState({});
+  const [selectedOptions, setSelectedOptions] = useState(preSelectedProduct?.selectedOptions || preSelectedProduct?.variantOptions || {});
   const [loadingVariants, setLoadingVariants] = useState(false);
   const [topPhoto, setTopPhoto] = useState(draft?.topPhoto || null);
   const [bottomPhoto, setBottomPhoto] = useState(draft?.bottomPhoto || null);
@@ -553,9 +580,6 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const [isDragging, setIsDragging] = useState(false);
   const compareRef = useRef(null);
   const userPhotoInputRef = useRef(null);
-
-  // ── Save draft to localStorage (debounced) ──
-  useEffect(()=>{localStorage.removeItem(SHAI_DRAFT_KEY);localStorage.removeItem('sh_ai_history');},[]);
 
   // Pré-sélectionner le produit depuis ProduitDetail
   useEffect(() => {
@@ -586,8 +610,11 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
           const realOptions = p.options.filter(o => o.name !== "Title");
           if (realOptions.length > 0) {
             setProductVariants({ options: p.options, variants: p.variants });
-            // Initialiser avec la 1ère variante disponible
-            const firstVariant = p.variants.find(v => v.availableForSale) || p.variants[0];
+            // Conserver la variante choisie sur la fiche produit ; sinon prendre
+            // la première variante disponible.
+            const preferredOptions = selectedProduct.selectedOptions || selectedProduct.variantOptions || {};
+            const preferredVariant = findSelectedVariant(p.variants, preferredOptions);
+            const firstVariant = preferredVariant || p.variants.find(v => v.availableForSale) || p.variants[0];
             if (firstVariant?.options) {
               const initOpts = {};
               firstVariant.options.forEach(o => { initOpts[o.name] = o.value; });
@@ -637,6 +664,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const handleUserPhoto = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const url = await doUploadFile(file); if(!url)return;
+    void rememberTemporaryPhoto(SHAI_CABINE_PHOTO_KEY, file).catch(() => {});
     setUserPhoto(url); setResult(null); setPhotoAnalysis(null);
     e.target.value = "";
     analyzePhoto(url, selectedProduct?.name || "", file);
@@ -658,6 +686,21 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const abortRef = useRef(null);
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  const selectedVariant = findSelectedVariant(productVariants?.variants, selectedOptions);
+  const selectedVariantImage = variantImage(selectedVariant) || selectedProduct?.img || selectedProduct?.image_url || '';
+  const selectedVariantLabel = variantLabel(selectedVariant, selectedOptions);
+  const cartProduct = selectedProduct ? {
+    ...selectedProduct,
+    id: selectedProduct.id,
+    variant_id: selectedVariant?.id || selectedProduct.variant_id,
+    shopify_product_id: selectedProduct.id,
+    variant: selectedVariantLabel,
+    price: selectedVariant?.price ?? selectedProduct.price,
+    img: selectedVariantImage,
+    image_url: selectedVariantImage,
+    selectedOptions,
+  } : null;
+
   const tryOn = async () => {
     if (abortRef.current) return;
     if (!userPhoto) {
@@ -676,10 +719,10 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
     const controller = new AbortController();
     abortRef.current = controller;
     const referenceImages = mode === "article"
-      ? productReferenceImages(selectedProduct)
+      ? [...new Set([selectedVariantImage, ...productReferenceImages(selectedProduct)].filter(Boolean))].slice(0, 8)
       : [topPhoto, bottomPhoto, jacketPhoto, shoesPhoto, bagPhoto].filter(Boolean).slice(0, 8);
     const garmentName = mode === "article"
-      ? selectedProduct.name
+      ? [selectedProduct.name, selectedVariantLabel].filter(Boolean).join(" — ")
       : `tenue (${[topPhoto && "haut", bottomPhoto && "bas", jacketPhoto && "veste", shoesPhoto && "chaussures", bagPhoto && "sac"].filter(Boolean).join(", ")})`;
     try {
       const prepared = await prepareStylistImages({
@@ -699,6 +742,9 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
         category: mode === "tenue" ? "outfit" : selectedProduct.category || "article",
         target_area: "silhouette complète",
         operation: mode === "tenue" ? "outfit_styling" : "style_change",
+        variant_id: selectedVariant?.id || null,
+        variant_options: selectedOptions,
+        variant_label: selectedVariantLabel,
       }, { signal: controller.signal, onProgress: job => setJobStatus(job.status) });
       const res = await apiCall;
       setLoading(false);
@@ -739,7 +785,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const reset = () => {
     setResult(null); setSelectedProduct(preSelectedProduct || null);
     setTopPhoto(null); setBottomPhoto(null); setJacketPhoto(null); setShoesPhoto(null); setBagPhoto(null); setOutfitProductNames({}); setError(null);
-    setPhotoAnalysis(null); setUserPhoto(null);
+    setPhotoAnalysis(null); setUserPhoto(null); clearTemporaryPhoto(SHAI_CABINE_PHOTO_KEY);
     localStorage.removeItem(SHAI_DRAFT_KEY);
   };
 
@@ -820,13 +866,14 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
 
         {mode === "article" && selectedProduct && (
           <div className="bg-orange-50 border border-orange-100 rounded-2xl p-4 flex items-center gap-3">
-            <BeautyImage src={selectedProduct.img} alt="" className="w-14 h-14 rounded-xl object-cover shrink-0 shadow-sm" />
+            <BeautyImage src={selectedVariantImage} alt="" className="w-14 h-14 rounded-xl object-cover shrink-0 shadow-sm" />
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-black text-gray-900 truncate">{selectedProduct.name}</p>
-              <p className="text-[15px] font-black text-primary mt-0.5">{selectedProduct.price}€</p>
+              {selectedVariantLabel && <p className="text-[10px] font-medium text-gray-500 truncate">{selectedVariantLabel}</p>}
+              <p className="text-[15px] font-black text-primary mt-0.5">{selectedVariant?.price ?? selectedProduct.price}€</p>
             </div>
             <button
-              onClick={async () => { await addToCart(selectedProduct); setJustAdded(true); setTimeout(() => setJustAdded(false), 1500); }}
+              onClick={async () => { const added = await addToCart(cartProduct); if (added) { setJustAdded(true); setTimeout(() => setJustAdded(false), 1500); } }}
               className="flex items-center gap-2 bg-primary text-white text-[11px] font-black px-4 py-2.5 rounded-xl active:scale-95 shadow-md shadow-primary/30">
               {justAdded ? <Check className="w-4 h-4" /> : <ShoppingCart className="w-3.5 h-3.5" />}
               {justAdded ? "Ajouté !" : "Panier"}
@@ -841,7 +888,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   // — Historique —
 
   return (
-    <div className="px-4 pt-4 pb-10 space-y-5">
+    <div className="px-4 pt-4 pb-[180px] space-y-5">
       {/* Historique rapide */}
       <button onClick={() => setShowHistory(true)}
         className="w-full flex items-center gap-2 bg-gray-50 border border-gray-100 rounded-2xl px-4 py-3 active:scale-98 transition-all">
@@ -894,19 +941,23 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
               <BeautyImage src={userPhoto} alt="" className={`w-full h-full object-cover transition-opacity duration-300 ${loading ? 'opacity-30' : 'opacity-100'}`} />
               {loading && <LoadingOverlay onCancel={cancelTryOn} status={jobStatus} mode={mode} />}
               {!loading && (
-                <button onClick={() => { setUserPhoto(null); setResult(null); }}
-                  className="absolute top-2 right-2 w-8 h-8 bg-black/60 backdrop-blur-sm rounded-full flex items-center justify-center active:scale-90 z-10">
-                  <X className="w-4 h-4 text-white" />
-                </button>
+                <>
+                  <button onClick={() => { setUserPhoto(null); setResult(null); clearTemporaryPhoto(SHAI_CABINE_PHOTO_KEY); }}
+                    className="absolute top-2 right-2 w-8 h-8 bg-black/60 backdrop-blur-sm rounded-full flex items-center justify-center active:scale-90 z-10">
+                    <X className="w-4 h-4 text-white" />
+                  </button>
+                  <button type="button" onClick={() => userPhotoInputRef.current?.click()} className="absolute bottom-3 left-3 z-10 rounded-full bg-black/60 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-white backdrop-blur-sm">Changer de photo</button>
+                </>
               )}
               {!loading && (
                 <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-black/30 to-transparent" />
               )}
             </>
           ) : (
-            <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent inputRef={userPhotoInputRef} />
+            <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent />
           )}
         </div>
+        <input ref={userPhotoInputRef} type="file" accept="image/*" className="hidden" onChange={handleUserPhoto} />
 
         {/* Analyse de concordance */}
         {userPhoto && !loading && analyzingPhoto && (
@@ -979,15 +1030,15 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
 
               {selectedProduct && (
                 <div className="bg-orange-50 rounded-2xl p-3 flex items-center gap-3 border border-orange-100">
-                  <BeautyImage src={selectedProduct.img} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                  <BeautyImage src={selectedVariantImage} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-[12px] font-black text-gray-900 truncate">{selectedProduct.name}</p>
-                    {Object.keys(selectedOptions).length > 0 && (
+                    {selectedVariantLabel && (
                       <p className="text-[10px] text-gray-400 font-medium truncate">
-                        {Object.values(selectedOptions).join(" · ")}
+                        {selectedVariantLabel}
                       </p>
                     )}
-                    <p className="text-[13px] font-black text-primary">{selectedProduct.price}€</p>
+                    <p className="text-[13px] font-black text-primary">{selectedVariant?.price ?? selectedProduct.price}€</p>
                   </div>
                   <button onClick={() => { setSelectedProduct(null); setProductVariants(null); setSelectedOptions({}); }}>
                     <X className="w-4 h-4 text-gray-400" />
@@ -1014,7 +1065,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
         </div>
       )}
 
-      <div className="sticky bottom-20 z-30 -mx-4 border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md">
+      <div className="fixed inset-x-0 z-[70] border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md" style={{ bottom: "calc(68px + env(safe-area-inset-bottom, 16px))" }}>
         <button type="button" onClick={handleTryOnCta} disabled={loading}
           data-cta="stylist-ia-try-on"
           aria-busy={loading}
@@ -1045,15 +1096,16 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
 // ÉCHANGE DE TENUES
 // ─────────────────────────────────────────────────────────────────────────────
 const SHAI_TENUES_DRAFT_KEY = 'shai_echange_draft';
+const SHAI_ECHANGE_PHOTO_KEY = 'bb_shai_echange_photo';
 
-function EchangeTenues() {
+function EchangeTenues({ products = [] }) {
   const temporaryImages = useTemporaryImages();
   const [jobStatus, setJobStatus] = useState('preparing');
   const [showHistory, setShowHistory] = useState(false);
-  const loadDraft=()=>null;
-  const draft = useRef(loadDraft()).current;
+  const draft = useRef(null).current;
+  const restoredPhoto = readTemporaryPhoto(SHAI_ECHANGE_PHOTO_KEY);
 
-  const [userPhoto, setUserPhoto] = useState(draft?.userPhoto || null);
+  const [userPhoto, setUserPhoto] = useState(restoredPhoto || draft?.userPhoto || null);
   const [referencePhoto, setReferencePhoto] = useState(draft?.referencePhoto || null);
   const [result, setResult] = useState(draft?.result || null);
   const [loading, setLoading] = useState(false);
@@ -1067,21 +1119,29 @@ function EchangeTenues() {
   const userPhotoInputRef = useRef(null);
   const referencePhotoInputRef = useRef(null);
 
-  useEffect(()=>{localStorage.removeItem(SHAI_TENUES_DRAFT_KEY);},[]);
-
   const doUploadFile=async(file)=>{try{return temporaryImages.add(file);}catch(e){setError(e.message);return null;}};
 
   const handleUserPhoto = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const url = await doUploadFile(file); if(!url)return;
+    void rememberTemporaryPhoto(SHAI_ECHANGE_PHOTO_KEY, file).catch(() => {});
     setUserPhoto(url); setResult(null); e.target.value = "";
   };
 
   const handleReferencePhoto = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const url = await doUploadFile(file); if(!url)return;
-    setReferencePhoto(url); setResult(null); setSearchResults([]); setDetectedItems([]);
-    // Do not transmit unused reference photos for automatic product searches.
+    setReferencePhoto(url); setResult(null); setSearchResults([]); setDetectedItems([]); setSearching(true); setError(null);
+    try {
+      const visual = await searchProductsByImage(file, products);
+      setSearchResults(visual.products);
+      setDetectedItems(visual.detectedItems);
+    } catch (err) {
+      // The uploaded reference remains usable when visual search is unavailable.
+      setError(err.message || "La recherche par image est momentanément indisponible.");
+    } finally {
+      setSearching(false);
+    }
     e.target.value = "";
   };
 
@@ -1154,7 +1214,7 @@ function EchangeTenues() {
 
   const reset = () => {
     setResult(null); setError(null); setSearchResults([]); setDetectedItems([]);
-    setUserPhoto(null); setReferencePhoto(null);
+    setUserPhoto(null); setReferencePhoto(null); clearTemporaryPhoto(SHAI_ECHANGE_PHOTO_KEY);
     localStorage.removeItem(SHAI_TENUES_DRAFT_KEY);
   };
 
@@ -1198,6 +1258,7 @@ function EchangeTenues() {
             onTouchEnd={() => setIsDragging(false)}
             onTouchMove={onCompareTouchMove}
           >
+            <ResultImageActions imageUrl={result} filename={`beautybook-echange-${Date.now()}.png`} />
             <div className="absolute inset-0">
               <BeautyImage src={result} alt="Après" className="w-full h-full object-cover" />
               <div className="absolute bottom-2 right-2 bg-primary/90 rounded-full px-2 py-0.5">
@@ -1241,7 +1302,7 @@ function EchangeTenues() {
   );
 
   return (
-    <div className="px-4 pt-4 pb-10 space-y-5">
+    <div className="px-4 pt-4 pb-[180px] space-y-5">
       <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 space-y-2">
         <button onClick={() => setShowHistory(true)} className="min-h-11 flex items-center gap-2 text-primary font-bold"><Clock className="h-4 w-4" /> Historique des générations</button>
         <p className="text-xs text-gray-500">Les photos restent sur cet appareil jusqu’à la génération et sont effacées au plus tard 3 minutes après avoir quitté cette page.</p>
@@ -1264,18 +1325,20 @@ function EchangeTenues() {
                 <BeautyImage src={userPhoto} alt="" className={`w-full h-full object-cover transition-opacity duration-300 ${loading ? 'opacity-30' : 'opacity-100'}`} />
                 {loading && <LoadingOverlay onCancel={cancelExchange} status={jobStatus} mode="exchange" />}
                 {!loading && (
-                  <button onClick={() => setUserPhoto(null)} className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center z-10">
+                  <button onClick={() => { setUserPhoto(null); clearTemporaryPhoto(SHAI_ECHANGE_PHOTO_KEY); }} className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center z-10">
                     <X className="w-3.5 h-3.5 text-white" />
                   </button>
                 )}
+                {!loading && <button type="button" onClick={() => userPhotoInputRef.current?.click()} className="absolute bottom-3 left-3 z-10 rounded-full bg-black/60 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-white">Changer de photo</button>}
                 {!loading && (
                   <div className="absolute bottom-0 inset-x-0 h-10 bg-gradient-to-t from-black/30 to-transparent" />
                 )}
               </>
             ) : (
-                <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent inputRef={userPhotoInputRef} />
+                <UploadZone image={null} onUpload={handleUserPhoto} onClear={() => {}} hint="Corps entier, fond neutre" accent />
             )}
           </div>
+          <input ref={userPhotoInputRef} type="file" accept="image/*" className="hidden" onChange={handleUserPhoto} />
         </div>
         {/* Tenue à copier — petite, centrée */}
         <div className="flex justify-center">
@@ -1315,7 +1378,7 @@ function EchangeTenues() {
         </div>
       )}
       {error && <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3"><p className="text-[12px] text-orange-600/80 font-medium">{error}</p></div>}
-      <div className="sticky bottom-20 z-30 -mx-4 border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md">
+      <div className="fixed inset-x-0 z-[70] border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md" style={{ bottom: "calc(68px + env(safe-area-inset-bottom, 16px))" }}>
         <button type="button" onClick={handleExchangeCta} disabled={loading}
           data-cta="stylist-ia-exchange"
           aria-busy={loading}
@@ -1460,7 +1523,7 @@ export default function ShAI() {
       <div className="flex-1 overflow-y-auto">
         {activeTab === "cabine"
           ? <CabineEssayage products={products} likedProducts={likedProducts} preSelectedProduct={preSelected} />
-          : <EchangeTenues />}
+          : <EchangeTenues products={products} />}
       </div>
     </div>
     </ShAIErrorBoundary>

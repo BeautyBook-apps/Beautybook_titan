@@ -1,6 +1,8 @@
 import BeautyImage from '@/components/ui/BeautyImage';
 import PhotoAnalysis from '@/components/maria/PhotoAnalysis';
 import ImageJobHistory from '@/components/maria/ImageJobHistory';
+import ResultImageActions from '@/components/ai/ResultImageActions';
+import VisualProductSearch from '@/components/ai/VisualProductSearch';
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -10,11 +12,14 @@ import { apiClient } from '@/lib/apiClient';
 import { compressSimulationImage } from '@/lib/simulationImage';
 import { saveGeneratedImage } from '@/lib/saveGeneratedImage';
 import { resolveSimulationCategory } from '../../../shared/simulationCategories';
+import { productImageUrl } from '@/lib/visualProductSearch';
+import { clearTemporaryPhoto, rememberTemporaryPhoto, readTemporaryPhoto } from '@/lib/temporaryPhoto';
 
 
 
 // ── Cache local de la galerie (les photos ne disparaissent plus à l'actualisation) ──
 const AI_STYLES_CACHE = "bb_ai_style_gallery";
+const HAIRSTYLE_USER_PHOTO_KEY = 'bb_ai_hairstyle_user_photo';
 const STYLE_PAGE_SIZE = 12;
 function readAIStylesCache() {
   try {
@@ -94,6 +99,7 @@ function readBlobAsDataUrl(blob) {
 }
 
 async function imageFileToDataUrl(file) {
+  if (typeof file === 'string' && file.startsWith('data:image/')) return file;
   return readBlobAsDataUrl(await compressSimulationImage(file));
 }
 
@@ -256,6 +262,7 @@ function HairstyleExchangePanel({
   onCategoryChange,
   onClearPhoto,
   onClearReference,
+  onProductReferenceSelect,
   onGenerate,
 }) {
   const categoryLabel = exchangeCategoryLabel(exchangeCategory);
@@ -386,6 +393,7 @@ function HairstyleExchangePanel({
         </div>
         <input ref={referenceInputRef} type="file" accept="image/*" onChange={event => { onReferenceUpload(event.target.files?.[0]); event.target.value = ""; }} className="hidden" />
         {exchangeReferenceUrl && <button type="button" onClick={() => referenceInputRef.current?.click()} className="mt-2 w-full text-center text-[11px] font-black uppercase tracking-widest text-primary">Changer de référence</button>}
+        <VisualProductSearch onSelect={onProductReferenceSelect} label={`Chercher une référence ${categoryLabel.toLowerCase()} dans la boutique`} />
       </div>
 
       <div className="rounded-2xl border border-blue-100 bg-blue-50 p-3 text-[11px] leading-relaxed text-blue-700">
@@ -422,8 +430,9 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   const [activeMode, setActiveMode] = useState("essayage");
   const [guideReturnStep, setGuideReturnStep] = useState(null);
   const [guidePage, setGuidePage] = useState(1);
-  const [userPhoto, setUserPhoto] = useState(null);
-  const [userPhotoUrl, setUserPhotoUrl] = useState(null);
+  const restoredUserPhoto = readTemporaryPhoto(HAIRSTYLE_USER_PHOTO_KEY);
+  const [userPhoto, setUserPhoto] = useState(restoredUserPhoto);
+  const [userPhotoUrl, setUserPhotoUrl] = useState(restoredUserPhoto);
   const [userPhotoUploadedUrl, setUserPhotoUploadedUrl] = useState(null);
   const [exchangeReferenceFile, setExchangeReferenceFile] = useState(null);
   const [exchangeReferenceUrl, setExchangeReferenceUrl] = useState(null);
@@ -446,7 +455,11 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   const [loadingStyles, setLoadingStyles] = useState(() => readAIStylesCache().length === 0);
   const [visibleCount, setVisibleCount] = useState(12);
   const [errorMsg, setErrorMsg] = useState(null);
-  const [photoAnalysis, setPhotoAnalysis] = useState(null);
+  const [photoAnalysis, setPhotoAnalysis] = useState(restoredUserPhoto ? {
+    mode: 'upload_ready',
+    status: 'exploitable_avec_restrictions',
+    suggestion: 'Photo restaurée pendant 3 minutes. Notre IA vérifiera la cohérence pendant la génération.',
+  } : null);
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const selectedSimulation = simulationForStyle(selectedStyle);
   const exchangeSimulation = resolveSimulationCategory({ category: exchangeCategory });
@@ -573,6 +586,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     if (!file) return;
     setUserPhoto(file);
     setUserPhotoUrl(URL.createObjectURL(file));
+    void rememberTemporaryPhoto(HAIRSTYLE_USER_PHOTO_KEY, file).catch(() => {});
     setUserPhotoUploadedUrl(null);
     setPhotoAnalysis(null);
     analyzePhoto(file);
@@ -582,6 +596,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     setUserPhoto(null);
     setUserPhotoUrl(null);
     setUserPhotoUploadedUrl(null);
+    clearTemporaryPhoto(HAIRSTYLE_USER_PHOTO_KEY);
     setPhotoAnalysis(null);
     setErrorMsg(null);
   };
@@ -600,11 +615,28 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     setErrorMsg(null);
   };
 
+  const handleProductReferenceSelect = product => {
+    const image = productImageUrl(product);
+    if (!image) return;
+    setExchangeReferenceFile(null);
+    setExchangeReferenceUrl(image);
+    setResult(null);
+    setErrorMsg(null);
+  };
+
   const analyzePhoto = async (file) => {
     setAnalyzingPhoto(true);
     setPhotoAnalysis(null);
     setErrorMsg(null);
     try {
+      if (typeof file === 'string') {
+        setPhotoAnalysis({
+          mode: 'upload_ready',
+          status: 'exploitable_avec_restrictions',
+          suggestion: 'Photo restaurée pendant 3 minutes. Notre IA vérifiera la cohérence pendant la génération.',
+        });
+        return;
+      }
       const { file_url } = await uploadFile({ file }, 'uploads');
       setUserPhotoUploadedUrl(file_url);
 
@@ -718,7 +750,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   const startExchange = async () => {
     if (simulationRunningRef.current) return;
     if (!userPhoto) { setErrorMsg("Importez votre photo pour lancer l’échange."); return; }
-    if (!exchangeReferenceFile) { setErrorMsg(`Ajoutez la photo de référence ${exchangeLabel.toLowerCase()} que vous souhaitez copier.`); return; }
+    if (!exchangeReferenceFile && !exchangeReferenceUrl) { setErrorMsg(`Ajoutez la photo de référence ${exchangeLabel.toLowerCase()} que vous souhaitez copier.`); return; }
     simulationRunningRef.current = true;
     setSimulationRunning(true);
     setStep(3);
@@ -727,10 +759,10 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
     setErrorMsg(null);
     setProgressMsg(`Votre photo et votre référence ${exchangeLabel.toLowerCase()} sont en préparation…`);
     try {
-      const [falPhotoUrl, referenceImage] = await Promise.all([
-        imageFileToDataUrl(userPhoto),
-        imageFileToDataUrl(exchangeReferenceFile),
-      ]);
+      const falPhotoUrl = await imageFileToDataUrl(userPhoto);
+      const referenceImage = exchangeReferenceFile
+        ? await imageFileToDataUrl(exchangeReferenceFile)
+        : (await prepareReferenceImages([exchangeReferenceUrl]))[0];
       const response = await apiClient.callFunction("shAiTryOn", {
         user_photo: falPhotoUrl,
         garment_photo: referenceImage,
@@ -968,6 +1000,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                   onCategoryChange={category => { setExchangeCategory(category); setErrorMsg(null); }}
                   onClearPhoto={clearUserPhoto}
                   onClearReference={clearExchangeReference}
+                  onProductReferenceSelect={handleProductReferenceSelect}
                   onGenerate={startExchange}
                 />
               ) : (
@@ -1282,6 +1315,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                       )}
                       <div className="relative rounded-2xl overflow-hidden bg-gray-100 aspect-[3/4]">
                         <BeautyImage src={result.styleImg} alt={result.styleLabel} className="w-full h-full object-cover" />
+                        {result.styleImg && <ResultImageActions imageUrl={result.styleImg} filename="beautybook-hairstyle-reference.png" />}
                         <div className="absolute bottom-2 right-2 bg-primary/90 rounded-full px-2 py-0.5">
                           <span className="text-white text-[9px] font-black uppercase">STYLE</span>
                         </div>
@@ -1318,6 +1352,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                     onTouchEnd={() => setIsDragging(false)}
                     onTouchMove={onTouchMove}
                   >
+                    {result.generatedImageUrl && <ResultImageActions imageUrl={result.generatedImageUrl} filename="beautybook-hair-changer.png" />}
                     {/* APRÈS — image générée par BeautyBook IA */}
                     <div className="absolute inset-0">
                       <BeautyImage

@@ -21,6 +21,7 @@ import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import SearchMasonryResults from "@/components/search/SearchMasonryResults";
+import { rankVisualProducts } from '@/lib/visualProductSearch';
 
 
 // ── Data ──────────────────────────────────────────────────────────────────────
@@ -229,8 +230,8 @@ export default function Boutique() {
     setImageSearchResults(null);
     try {
       const { file_url } = await uploadFile({ file });
-      const res = await apiClient.callFunction("shAiImageSearch", { image_url: file_url }).catch(() => null);
-      setImageSearchResults(res?.data?.products?.length > 0 ? res.data.products : []);
+      const payload = (await apiClient.callFunction("shAiImageSearch", { image_url: file_url }).catch(() => null))?.data || {};
+      setImageSearchResults(rankVisualProducts([...(payload.products || []), ...shopifyProducts], payload.detected_items || []));
     } catch (error) {
       setLoadError(error.message || "L’envoi de l’image a échoué.");
       setImageSearchResults([]);
@@ -601,7 +602,7 @@ export default function Boutique() {
                     <button
                       onClick={e => {
                         e.stopPropagation();
-                        addToCart({ id: p.id, name: p.name, price: p.price, img: p.img });
+                        addToCart(p);
                         setJustAdded(p.id);
                         setTimeout(() => setJustAdded(null), 1500);
                       }}

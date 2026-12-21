@@ -152,12 +152,19 @@ export const fetchShopifyProducts = async (options = {}) => {
  * URL is returned to the browser and Shopify remains the source of truth for
  * inventory, shipping and payment.
  */
-export const createShopifyCheckout = async ({ variantId, quantity = 1, email, countryCode, address = {} }) => {
-  if (!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(String(variantId || ''))) {
+export const createShopifyCheckout = async ({ variantId, quantity = 1, items = null, email, countryCode, address = {} }) => {
+  const rawLines = Array.isArray(items) && items.length
+    ? items
+    : [{ variantId, quantity }];
+  const lines = rawLines.map(line => ({
+    variantId: String(line?.variantId || line?.variant_id || '').trim(),
+    quantity: Math.min(Math.max(Number.parseInt(line?.quantity || '1', 10) || 1, 1), 25),
+  }));
+  if (!lines.length || lines.length > 25 || lines.some(line => !/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(line.variantId))) {
     throw new Error('Variante Shopify invalide.');
   }
 
-  const checkoutInput = { variantId, quantity: Math.max(1, Number(quantity) || 1), email, countryCode, address };
+  const checkoutInput = { items: lines, variantId: lines[0].variantId, quantity: lines[0].quantity, email, countryCode, address };
   if (import.meta.env.PROD && typeof window !== 'undefined') {
     const response = await fetch('/api/shopify-checkout', {
       method: 'POST',
@@ -182,7 +189,7 @@ export const createShopifyCheckout = async ({ variantId, quantity = 1, email, co
     }
   `;
   const input = {
-    lines: [{ merchandiseId: variantId, quantity: Math.max(1, Number(quantity) || 1) }],
+    lines: lines.map(line => ({ merchandiseId: line.variantId, quantity: line.quantity })),
     ...(email || address.phone ? {
       buyerIdentity: {
         ...(email ? { email } : {}),

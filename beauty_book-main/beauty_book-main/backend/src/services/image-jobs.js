@@ -28,6 +28,9 @@ export function imageInput(input){
  const items=kind==='outfit'?Object.keys(input.outfit_pieces||{}).filter(key=>input.outfit_pieces[key]).slice(0,8):[];
  const simulation=kind==='hair'?resolveSimulationCategory({category:input.category||'coiffure',subcategory:input.subcategory,serviceCategory:input.service_category}):null;
  if(simulation)assert(simulation.supported,400,'SIMULATION_CATEGORY_UNSUPPORTED','Choisissez une catégorie avec une transformation visuelle précise.');
+ const variant_options=input.variant_options&&typeof input.variant_options==='object'
+  ?Object.fromEntries(Object.entries(input.variant_options).slice(0,12).map(([key,value])=>[String(key).slice(0,60),String(value).slice(0,120)]))
+  :{};
  return {
   kind,label,images,items,
   module:input.module|| (kind==='outfit'?'styliste_ia':'ai_style_changer'),
@@ -36,6 +39,7 @@ export function imageInput(input){
   subcategory:input.subcategory||null,
   target_area:simulation?.target||input.target_area||input.targetArea||'not specified',
   operation:input.operation|| (kind==='outfit'?'outfit_styling':'style_change'),
+  variant_options,
  };
 }
 function promptFor(input){

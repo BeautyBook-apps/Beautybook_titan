@@ -530,7 +530,17 @@ export default function ProduitDetail() {
 
   const handleAddToCart = async () => {
     const img = variantImageUrl || galleryImages[0]?.url || product.image_url || "";
-    const added = await addToCart({ id: selectedVariant?.id || product.id || productId, name: product.title || product.name, price: displayPrice, img, brand: product.vendor || "" });
+    const added = await addToCart({
+      id: selectedVariant?.id || product.id || productId,
+      variant_id: selectedVariant?.id,
+      shopify_product_id: !isDbProduct ? product.id : null,
+      name: product.title || product.name,
+      price: displayPrice,
+      img,
+      brand: product.vendor || "",
+      variant: selectedVariant?.title || "",
+      selectedOptions,
+    });
     if (!added) return; setAddedToCart(true); setTimeout(() => setAddedToCart(false), 2000);
   };
 

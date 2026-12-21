@@ -92,6 +92,33 @@ test('shopify checkout validates the cart and returns only the secure checkout U
  }
 });
 
+test('shopify checkout preserves every selected partner variant',async()=>{
+ const oldFetch=globalThis.fetch,oldDomain=process.env.SHOPIFY_DOMAIN,oldToken=process.env.SHOPIFY_STOREFRONT_TOKEN;
+ const lines=[
+  {variantId:'gid://shopify/ProductVariant/123456',quantity:2},
+  {variantId:'gid://shopify/ProductVariant/789012',quantity:1},
+ ];
+ try{
+  process.env.SHOPIFY_DOMAIN='store-test.myshopify.com';
+  process.env.SHOPIFY_STOREFRONT_TOKEN='storefront-test-token';
+  globalThis.fetch=async(url,options)=>{
+   const input=JSON.parse(options.body).variables.input;
+   assert.deepEqual(input.lines,[
+    {merchandiseId:'gid://shopify/ProductVariant/123456',quantity:2},
+    {merchandiseId:'gid://shopify/ProductVariant/789012',quantity:1},
+   ]);
+   return Response.json({data:{cartCreate:{cart:{id:'gid://shopify/Cart/multi?key=secret',checkoutUrl:'https://store-test.myshopify.com/cart/c/multi',lines:{nodes:lines.map(line=>({quantity:line.quantity,merchandise:{id:line.variantId,availableForSale:true}}))}},userErrors:[]}}});
+  };
+  const response=await shopifyCheckout(new Request('https://beautybook.netlify.app/api/shopify-checkout',{method:'POST',headers:{'content-type':'application/json','x-nf-client-connection-ip':'203.0.113.8'},body:JSON.stringify({items:lines,countryCode:'FR'})}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{success:true,checkoutUrl:'https://store-test.myshopify.com/cart/c/multi'});
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldDomain===undefined)delete process.env.SHOPIFY_DOMAIN;else process.env.SHOPIFY_DOMAIN=oldDomain;
+  if(oldToken===undefined)delete process.env.SHOPIFY_STOREFRONT_TOKEN;else process.env.SHOPIFY_STOREFRONT_TOKEN=oldToken;
+ }
+});
+
 test('netlify api works standalone without BEAUTYBOOK_BACKEND_URL for AI image jobs',async()=>{
  const oldFetch=globalThis.fetch,oldBase=process.env.BEAUTYBOOK_BACKEND_URL,oldUrl=process.env.SUPABASE_URL,oldService=process.env.SUPABASE_SERVICE_ROLE_KEY,oldFal=process.env.FAL_KEY;
  const png=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137]);

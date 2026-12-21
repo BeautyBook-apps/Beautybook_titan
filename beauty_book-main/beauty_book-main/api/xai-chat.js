@@ -1,7 +1,26 @@
 // ─── Proxy du service IA pour le chatbot (DeepSeek / xAI) ─────────────────────
 import { getSalonServices, getAvailableSlots } from './_lib/salonData.js';
 
-const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY;
+function envValue(name) {
+  return String(process.env[name] || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
+function providers() {
+  return [
+    {
+      name: 'DeepSeek',
+      key: envValue('DEEPSEEK_API_KEY'),
+      url: 'https://api.deepseek.com/chat/completions',
+      model: envValue('DEEPSEEK_MODEL') || 'deepseek-chat',
+    },
+    {
+      name: 'xAI',
+      key: envValue('XAI_API_KEY') || envValue('GROK_API_KEY'),
+      url: 'https://api.x.ai/v1/chat/completions',
+      model: envValue('XAI_CHAT_MODEL') || 'grok-4-1-fast-non-reasoning',
+    },
+  ].filter(provider => provider.key);
+}
 
 function cleanMessages(messages) {
   if (!Array.isArray(messages)) return [];
@@ -30,7 +49,8 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non autorisée.' });
-  if (!DEEPSEEK_KEY) return res.status(503).json({error:'Le service IA est momentanément indisponible.',code:'AI_NOT_CONFIGURED'});
+  const configuredProviders = providers();
+  if (!configuredProviders.length) return res.status(503).json({error:'Configurez DEEPSEEK_API_KEY ou XAI_API_KEY dans les variables du serveur.',code:'AI_NOT_CONFIGURED'});
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = {}; } }
@@ -48,34 +68,44 @@ export default async function handler(req, res) {
     ? [{ role: 'system', content: systemText }, ...messages]
     : messages;
 
-  try {
-    const upstream = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${DEEPSEEK_KEY}`,
-      },
-      body: JSON.stringify({
-        model: 'deepseek-chat',
-        messages: finalMessages,
-        max_tokens: maxTokens,
-        temperature: 0.7,
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
+  let failure = null;
+  for (const provider of configuredProviders) {
+    try {
+      const upstream = await fetch(provider.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${provider.key}`,
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          messages: finalMessages,
+          max_tokens: maxTokens,
+          temperature: 0.7,
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
 
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      const msg = data?.error?.message || `Erreur DeepSeek (${upstream.status})`;
-      return res.status(upstream.status).json({ error: msg, code: 'DEEPSEEK_ERROR' });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        failure = { status: upstream.status, error: data?.error?.message || `Erreur ${provider.name} (${upstream.status})`, code: `${provider.name.toUpperCase()}_ERROR` };
+        continue;
+      }
+
+      const content = data?.choices?.[0]?.message?.content || '';
+      if (!content.trim()) {
+        failure = { status: 502, error: `Réponse vide de ${provider.name}.`, code: 'AI_EMPTY_RESPONSE' };
+        continue;
+      }
+      return res.status(200).json({ content, model: data?.model || provider.model, usage: data?.usage });
+    } catch (e) {
+      failure = { status: 502, error: e?.name === 'TimeoutError' ? `Délai dépassé avec ${provider.name}.` : `Impossible de joindre ${provider.name}.`, code: `${provider.name.toUpperCase()}_UNREACHABLE` };
     }
-
-    const content = data?.choices?.[0]?.message?.content || '';
-    return res.status(200).json({ content, model: data?.model || 'deepseek-chat', usage: data?.usage });
-  } catch (e) {
-    return res.status(502).json({
-      error: e?.message || 'Impossible de joindre le service IA.',
-      code: 'IA_UNREACHABLE',
-    });
   }
+
+  const status = failure?.status === 429 ? 429 : 502;
+  return res.status(status).json({
+    error: failure?.error || 'Le service IA est momentanément indisponible.',
+    code: failure?.code || 'AI_PROVIDER_ERROR',
+  });
 }

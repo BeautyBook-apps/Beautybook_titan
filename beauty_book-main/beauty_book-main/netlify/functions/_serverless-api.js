@@ -306,6 +306,9 @@ function parseInput(input = {}) {
     ? resolveSimulationCategory({ category: input.category || 'coiffure', subcategory: input.subcategory, serviceCategory: input.service_category })
     : null;
   if (simulation) assert(simulation.supported, 400, 'SIMULATION_CATEGORY_UNSUPPORTED', 'Choisissez une catégorie avec une transformation visuelle précise.');
+  const variantOptions = input.variant_options && typeof input.variant_options === 'object'
+    ? Object.fromEntries(Object.entries(input.variant_options).slice(0, 12).map(([key, value]) => [String(key).slice(0, 60), String(value).slice(0, 120)]))
+    : {};
   return {
     kind,
     label,
@@ -317,11 +320,12 @@ function parseInput(input = {}) {
     subcategory: input.subcategory || null,
     target_area: simulation?.target || input.target_area || input.targetArea || 'not specified',
     operation: input.operation || (kind === 'outfit' ? 'outfit_styling' : 'style_change'),
+    variant_options: variantOptions,
   };
 }
 
-function buildPrompt({ kind, label, category, target_area, page, items = [] }) {
-  const scope = JSON.stringify({ page: page || 'unknown', category: category || 'all', target_area: target_area || 'not specified', selected_items: items });
+function buildPrompt({ kind, label, category, target_area, page, items = [], variant_options = {} }) {
+  const scope = JSON.stringify({ page: page || 'unknown', category: category || 'all', target_area: target_area || 'not specified', selected_items: items, selected_variant: variant_options });
   const normalizedCategory = String(category || '').toLowerCase();
   const simulation = resolveSimulationCategory({ category });
   const accessory = /accessoire|sac|chauss|bijou|lunette|chapeau|ceinture|montre|foulard/.test(normalizedCategory);

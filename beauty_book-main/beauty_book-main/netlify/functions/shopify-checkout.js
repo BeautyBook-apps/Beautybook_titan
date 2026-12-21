@@ -40,9 +40,20 @@ export default async function handler(eventOrRequest) {
   }
 
   const body = await readBody(eventOrRequest, isWebRequest);
-  const variantId = String(body?.variantId || '').trim();
-  const quantity = Math.min(Math.max(Number.parseInt(body?.quantity || '1', 10) || 1, 1), 25);
-  if (!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(variantId)) {
+  const rawLines = Array.isArray(body?.items) && body.items.length
+    ? body.items
+    : [{ variantId: body?.variantId, quantity: body?.quantity }];
+  const groupedLines = new Map();
+  for (const rawLine of rawLines) {
+    const variantId = String(rawLine?.variantId || rawLine?.variant_id || '').trim();
+    const quantity = Math.min(Math.max(Number.parseInt(rawLine?.quantity || '1', 10) || 1, 1), 25);
+    if (!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(variantId)) {
+      return json(400, { success: false, code: 'INVALID_VARIANT', error: 'Variante Shopify invalide.' }, isWebRequest);
+    }
+    groupedLines.set(variantId, (groupedLines.get(variantId) || 0) + quantity);
+  }
+  const lines = [...groupedLines.entries()].map(([variantId, quantity]) => ({ variantId, quantity }));
+  if (!lines.length || lines.length > 25 || lines.some(line => line.quantity > 25)) {
     return json(400, { success: false, code: 'INVALID_VARIANT', error: 'Variante Shopify invalide.' }, isWebRequest);
   }
 
@@ -51,7 +62,7 @@ export default async function handler(eventOrRequest) {
     ? String(body.countryCode).toUpperCase()
     : 'FR';
   const input = {
-    lines: [{ merchandiseId: variantId, quantity }],
+    lines: lines.map(line => ({ merchandiseId: line.variantId, quantity: line.quantity })),
     ...(body?.email || address.phone ? {
       buyerIdentity: {
         ...(body?.email ? { email: String(body.email).trim().slice(0, 254) } : {}),
@@ -74,7 +85,7 @@ export default async function handler(eventOrRequest) {
     cartCreate(input: $input) {
       cart {
         id checkoutUrl
-        lines(first: 1) { nodes { quantity merchandise { ... on ProductVariant { id availableForSale } } } }
+        lines(first: 25) { nodes { quantity merchandise { ... on ProductVariant { id availableForSale } } } }
       }
       userErrors { field message code }
     }
@@ -94,11 +105,12 @@ export default async function handler(eventOrRequest) {
     const payload = await response.json().catch(() => ({}));
     const result = payload.data?.cartCreate;
     const message = payload.errors?.[0]?.message || result?.userErrors?.[0]?.message;
-    const line = result?.cart?.lines?.nodes?.[0];
-    if (!response.ok || message || !result?.cart?.checkoutUrl || line?.merchandise?.id !== variantId) {
+    const returnedLines = result?.cart?.lines?.nodes || [];
+    const validLines = lines.every(expected => returnedLines.some(line => line?.quantity === expected.quantity && line?.merchandise?.id === expected.variantId));
+    if (!response.ok || message || !result?.cart?.checkoutUrl || !validLines) {
       return json(502, { success: false, code: 'SHOPIFY_CHECKOUT_FAILED', error: message || `Shopify a répondu avec le statut ${response.status}.` }, isWebRequest);
     }
-    if (line.merchandise.availableForSale === false) {
+    if (returnedLines.some(line => line?.merchandise?.availableForSale === false)) {
       return json(409, { success: false, code: 'VARIANT_UNAVAILABLE', error: 'Cette variante n’est plus disponible.' }, isWebRequest);
     }
 

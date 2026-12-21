@@ -154,8 +154,8 @@ export async function museImageEdit({ images, prompt }) {
   throw new HttpError(502, 'INVALID_IMAGE_RESULT', 'Muse IA n’a pas renvoyé une image exploitable.');
 }
 
-export function museImagePrompt({ kind, label, category, target_area, page, items = [] }) {
-  const scope = JSON.stringify({ page: page || 'unknown', category: category || 'all', target_area: target_area || 'not specified', selected_items: items });
+export function museImagePrompt({ kind, label, category, target_area, page, items = [], variant_options = {} }) {
+ const scope = JSON.stringify({ page: page || 'unknown', category: category || 'all', target_area: target_area || 'not specified', selected_items: items, selected_variant: variant_options });
   const normalizedCategory = String(category || '').toLowerCase();
   const simulation = resolveSimulationCategory({category});
   if(kind==='hair')assert(simulation.supported,400,'SIMULATION_CATEGORY_UNSUPPORTED','La catégorie de cette simulation doit être précisée.');
