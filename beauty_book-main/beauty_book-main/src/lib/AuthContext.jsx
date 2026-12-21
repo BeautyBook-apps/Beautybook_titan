@@ -1,41 +1,8 @@
 import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { supabase } from '@/api/supabaseClient';
+import { clearAuthSessionBackup, persistAuthSessionBackup, restoreAuthSessionBackup } from '@/lib/authSessionBackup';
 
 const AuthContext = createContext();
-const AUTH_SESSION_BACKUP_KEY = 'bb_auth_session_backup_v1';
-
-function saveAuthSessionBackup(session) {
-  if (!session?.access_token || !session?.refresh_token) return;
-  try {
-    localStorage.setItem(AUTH_SESSION_BACKUP_KEY, JSON.stringify({
-      access_token: session.access_token,
-      refresh_token: session.refresh_token,
-      expires_at: session.expires_at || null,
-      saved_at: Date.now(),
-    }));
-  } catch { /* storage unavailable: Supabase storage remains authoritative */ }
-}
-
-function clearAuthSessionBackup() {
-  try { localStorage.removeItem(AUTH_SESSION_BACKUP_KEY); } catch { /* storage unavailable */ }
-}
-
-async function restoreAuthSessionBackup() {
-  let backup;
-  try { backup = JSON.parse(localStorage.getItem(AUTH_SESSION_BACKUP_KEY) || 'null'); } catch { return null; }
-  if (!backup?.access_token || !backup?.refresh_token) return null;
-  try {
-    const { data, error } = await supabase.auth.setSession({
-      access_token: backup.access_token,
-      refresh_token: backup.refresh_token,
-    });
-    if (error || !data?.session) return null;
-    saveAuthSessionBackup(data.session);
-    return data.session;
-  } catch {
-    return null;
-  }
-}
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -49,6 +16,7 @@ export const AuthProvider = ({ children }) => {
 
   const activeUser = useRef(null);
   const profileRequest = useRef(0);
+  const manualLogout = useRef(false);
 
   const clearAllUserCaches = () => {
     try {
@@ -99,6 +67,11 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     let disposed = false;
     let eventReceived = false;
+    let restorePromise = null;
+    const restoreBackup = () => {
+      if (!restorePromise) restorePromise = restoreAuthSessionBackup(supabase.auth);
+      return restorePromise;
+    };
     // Supabase dispatches auth events under its session lock. Database calls run in a separate effect.
     const applySession = (session) => {
       if (disposed) return;
@@ -120,13 +93,32 @@ export const AuthProvider = ({ children }) => {
     };
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       eventReceived = true;
-      if (session) saveAuthSessionBackup(session);
-      applySession(session);
+      if (session) {
+        manualLogout.current = false;
+        persistAuthSessionBackup(session);
+        applySession(session);
+        return;
+      }
+
+      if (manualLogout.current) {
+        applySession(null);
+        return;
+      }
+
+      // A stale/expired Supabase token can emit SIGNED_OUT while the refresh
+      // token is still valid. Rehydrate that session before exposing a login
+      // state. An explicit logout removes the backup before signOut(), so it
+      // still remains the only way to clear the persisted session.
+      void restoreBackup().then(restored => {
+        if (disposed) return;
+        if (restored) applySession(restored);
+        else applySession(null);
+      });
     });
     supabase.auth.getSession().then(async ({ data, error }) => {
       if (disposed) return;
       if (data?.session) {
-        saveAuthSessionBackup(data.session);
+        persistAuthSessionBackup(data.session);
         if (!eventReceived || activeUser.current !== data.session.user?.id) applySession(data.session);
         return;
       }
@@ -134,7 +126,7 @@ export const AuthProvider = ({ children }) => {
       // A WebView/browser can briefly lose access to its storage after being
       // closed. Restore the last valid Supabase session before showing a login
       // screen. The backup is removed only by an explicit logout.
-      const restored = await restoreAuthSessionBackup();
+      const restored = await restoreBackup();
       if (disposed) return;
       if (restored) applySession(restored);
       else {
@@ -144,7 +136,7 @@ export const AuthProvider = ({ children }) => {
     }).catch(() => {
       if (!disposed) {
         if (eventReceived && activeUser.current) return;
-        void restoreAuthSessionBackup().then(restored => {
+        void restoreBackup().then(restored => {
           if (disposed) return;
           if (restored) applySession(restored);
           else {
@@ -169,6 +161,7 @@ export const AuthProvider = ({ children }) => {
   }, [user?.id, user?.email, profile?.id, profile?.email]);
 
   const logout = async (shouldRedirect = true) => {
+    manualLogout.current = true;
     clearAuthSessionBackup();
     try { await supabase.auth.signOut({ scope: 'local' }); } catch {}
     activeUser.current = null; 

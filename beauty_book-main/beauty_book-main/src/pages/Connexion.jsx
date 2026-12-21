@@ -7,6 +7,7 @@ import { Eye, EyeOff, ArrowLeft, CheckCircle, Mail, Lock, ArrowRight } from "luc
 import { authCallbackUrl, supabase } from "@/api/supabaseClient";
 import { useRateLimit } from "@/hooks/useRateLimit";
 import { savePassword, hasSavedPassword } from "@/lib/passwordVault";
+import { persistAuthSessionBackup } from "@/lib/authSessionBackup";
 
 const BRAND = "#E8732A";
 const BRAND_LIGHT = "#FFF4ED";
@@ -259,6 +260,7 @@ export default function Connexion() {
         return;
       }
       if (!data?.user) throw new Error('Session indisponible.');
+      persistAuthSessionBackup(data.session);
       // Une session Supabase valide suffit pour ouvrir l'application. La
       // synchronisation du profil ne doit pas transformer un succès Auth en
       // échec de connexion si la table profiles ou ses policies sont en panne.
