@@ -188,8 +188,6 @@ export default function Connexion() {
   const [emailNotConfirmed, setEmailNotConfirmed] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
   const [resending, setResending] = useState(false);
-  const { checkLimit } = useRateLimit({ maxAttempts: 5, windowMs: 300000 });
-
   const handleBack = () => {
     if (window.history.length > 1) navigate(-1);
     else navigate('/', { replace: true });
@@ -253,7 +251,6 @@ export default function Connexion() {
     if (loading) return;
     setLoading(true); setError(""); setEmailNotConfirmed(false);
     if (!email.trim() || !password) { setError("Email et mot de passe requis."); setLoading(false); return; }
-    if (!checkLimit()) { setError("Trop de tentatives. Réessayez dans quelques minutes."); setLoading(false); return; }
     try {
       const { data, error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (e) {

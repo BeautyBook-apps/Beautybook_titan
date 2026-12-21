@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { entities } from '@/api/entities';
-import { supabase } from '@/api/supabaseClient';
 import DeleteAccountFlow from "@/components/account/DeleteAccountFlow";
 import { useTheme, useThemeBg } from "@/hooks/useTheme";
 
@@ -42,7 +41,7 @@ function SectionLabel({ children }) {
 
 export default function ParametresPro() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [showDeleteFlow, setShowDeleteFlow] = useState(false);
   const { theme, setTheme } = useTheme();
   const themeBg = useThemeBg();
@@ -224,7 +223,7 @@ export default function ParametresPro() {
             onClick={() => {
               localStorage.removeItem("bb_onboarded");
               localStorage.removeItem("bb_is_pro");
-              supabase.auth.signOut().then(() => window.location.href = "/");
+              logout(true);
             }}
             className="w-full bg-red-50 border border-red-100 rounded-2xl py-4 flex items-center justify-center gap-2 active:scale-95 transition-all"
           >

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, AlertTriangle, CheckCircle, Loader2 } from "lucide-react";
-import { supabase } from '@/api/supabaseClient';
 import { useAuth } from "@/lib/AuthContext";
 import { apiClient } from "@/lib/apiClient";
 import { deleteAccountData } from "@/lib/deleteAccount";
@@ -24,7 +23,7 @@ const STEP_DELAI = "delai";
 
 export default function SupprimerCompte() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   const [step, setStep] = useState(STEP_RAISON);
   const [selectedRaison, setSelectedRaison] = useState(null);
@@ -81,7 +80,7 @@ export default function SupprimerCompte() {
     setDeleted(true);
     setDeleting(false);
     setTimeout(() => {
-      supabase.auth.signOut().then(() => window.location.href = "/");
+      logout(true);
     }, 2500);
   };
 

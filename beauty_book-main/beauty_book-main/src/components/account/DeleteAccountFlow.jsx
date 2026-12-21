@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Trash2, AlertTriangle, ChevronRight } from "lucide-react";
-import { supabase } from '@/api/supabaseClient';
 import { useAuth } from "@/lib/AuthContext";
 import { deleteAccountData } from "@/lib/deleteAccount";
 
@@ -20,7 +19,7 @@ const REASONS = [
  *   onClose: () => void
  */
 export default function DeleteAccountFlow({ onClose }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [step, setStep] = useState(1); // 1 = raisons, 2 = confirmation
   const [selectedReason, setSelectedReason] = useState("");
   const [confirmText, setConfirmText] = useState("");
@@ -36,7 +35,7 @@ export default function DeleteAccountFlow({ onClose }) {
       console.error('[DeleteAccountFlow] Deletion error:', e);
     }
     localStorage.clear();
-    supabase.auth.signOut().then(() => window.location.href = "/");
+    logout(true);
   };
 
   return (

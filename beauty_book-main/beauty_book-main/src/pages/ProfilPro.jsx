@@ -394,7 +394,7 @@ export default function ProfilPro() {
                 onClick={() => {
                   setMenuOpen(false);
                   localStorage.removeItem("bb_is_pro");
-                  supabase.auth.signOut().then(() => window.location.href = "/");
+                  logout(true);
                 }}
                 className="w-full flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-red-500/10 active:scale-[0.98] transition-all duration-150 group"
               >

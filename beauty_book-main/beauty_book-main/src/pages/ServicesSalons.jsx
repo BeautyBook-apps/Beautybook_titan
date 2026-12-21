@@ -1024,7 +1024,6 @@ function StylesTab({ activeCategory, quickFilter, onQuickFilterConsumed, returnC
     const { data: { user: authUser } = {}, error: authError } = await supabase.auth.getUser();
     const authRequestFailed = authError && typeof authError.status === "number";
     if (!authUser && (authRequestFailed || authError?.name === "AuthSessionMissingError")) {
-      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       requireAuth("Votre session a expiré. Reconnectez-vous pour aimer ce style.");
       return;
     }
