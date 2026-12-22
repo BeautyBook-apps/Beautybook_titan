@@ -96,7 +96,12 @@ async function persistReservationStatus(rdv, status) {
     const result = await apiClient.put(`/api/reservations/${rdv.id}`, { status });
     const reservation = result?.reservation;
     if (reservation?.status === status) {
-      return { reservation, changed: result?.changed !== false && rdv.status !== status, source: "backend" };
+      return {
+        reservation,
+        changed: result?.changed !== false && rdv.status !== status,
+        source: "backend",
+        notifyClient: result?.notifications_emitted === false,
+      };
     }
   } catch (error) {
     directError = error;
@@ -150,7 +155,9 @@ async function transitionReservationOnce(rdv, status) {
   const transition = (async () => {
     const result = await persistReservationStatus(rdv, status);
     if (result.changed) {
-      await notifyAndEmailReservation(result.reservation, status, { notifyClient: result.source !== "backend" });
+      await notifyAndEmailReservation(result.reservation, status, {
+        notifyClient: result.notifyClient ?? result.source !== "backend",
+      });
     }
     return result;
   })();

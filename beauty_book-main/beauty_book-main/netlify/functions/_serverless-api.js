@@ -506,6 +506,59 @@ export async function serverlessApiHandler(req, res) {
 
     const user = await authenticate(req);
 
+    // Reservation status changes are also supported in serverless mode. The
+    // full backend may be absent on Netlify, but accepting a booking must not
+    // be blocked by the generic "backend complet" fallback.
+    const reservationMatch = path.match(/^\/api\/reservations\/([^/]+)$/);
+    if (req.method === 'PUT' && reservationMatch) {
+      const reservationId = decodeURIComponent(reservationMatch[1]);
+      const payload = jsonBody(req);
+      const nextStatus = String(payload.status || '');
+      assert(['confirme', 'annule', 'termine', 'no_show'].includes(nextStatus), 400, 'INVALID_STATUS', 'Statut de réservation invalide.');
+
+      const rows = await supabaseRest(`Reservation?id=eq.${encodeURIComponent(reservationId)}&select=*`);
+      const reservation = rows?.[0];
+      assert(reservation, 404, 'BOOKING_NOT_FOUND', 'Rendez-vous introuvable.');
+
+      const userEmail = String(user.email || '').toLowerCase();
+      const proEmail = String(reservation.pro_email || '').toLowerCase();
+      const clientEmail = String(reservation.client_email || '').toLowerCase();
+      const isProfessional = Boolean(userEmail && userEmail === proEmail);
+      const isClient = Boolean(userEmail && userEmail === clientEmail);
+      assert(isProfessional || isClient, 403, 'BOOKING_FORBIDDEN', 'Vous ne pouvez pas modifier ce rendez-vous.');
+
+      // Replaying a confirmation is a successful no-op, but only the
+      // professional may confirm a booking.
+      if (reservation.status === nextStatus && nextStatus === 'confirme') {
+        assert(isProfessional, 403, 'PROFESSIONAL_ONLY', 'Seul le professionnel peut confirmer ce rendez-vous.');
+        return res.status(200).json({ success: true, reservation, changed: false, notifications_emitted: false });
+      }
+
+      const transitions = {
+        en_attente: ['confirme', 'annule'],
+        confirme: ['annule', 'termine', 'no_show'],
+        annule: [],
+        termine: [],
+        no_show: [],
+      };
+      assert(transitions[reservation.status]?.includes(nextStatus), 409, 'INVALID_TRANSITION', 'Cette modification n’est plus possible.');
+      assert(isProfessional || nextStatus === 'annule', 403, 'PROFESSIONAL_ONLY', 'Seul le professionnel peut confirmer ou terminer ce rendez-vous.');
+
+      const updated = await supabaseRest(
+        `Reservation?id=eq.${encodeURIComponent(reservationId)}&status=eq.${encodeURIComponent(reservation.status)}&select=*`,
+        { method: 'PATCH', prefer: 'return=representation', body: { status: nextStatus } },
+      );
+      if (!updated?.[0]) {
+        const currentRows = await supabaseRest(`Reservation?id=eq.${encodeURIComponent(reservationId)}&select=*`);
+        const current = currentRows?.[0];
+        if (current?.status === nextStatus && nextStatus === 'confirme') {
+          return res.status(200).json({ success: true, reservation: current, changed: false, notifications_emitted: false });
+        }
+        throw new ServerlessError(409, 'INVALID_TRANSITION', 'Cette réservation a déjà été modifiée.');
+      }
+      return res.status(200).json({ success: true, reservation: updated[0], changed: true, notifications_emitted: false });
+    }
+
     if ((req.method === 'GET' || req.method === 'POST') && path === '/api/cart') {
       return res.status(200).json(await serverlessCart(user, req.method === 'POST' ? jsonBody(req) : null));
     }

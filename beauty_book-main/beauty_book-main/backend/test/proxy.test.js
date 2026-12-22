@@ -244,3 +244,49 @@ test('netlify api serves the authenticated cart without the full backend',async(
   if(oldService===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldService;
  }
 });
+
+test('netlify serverless accepts a pending reservation without the full backend',async()=>{
+ const oldFetch=globalThis.fetch,oldBase=process.env.BEAUTYBOOK_BACKEND_URL,oldUrl=process.env.SUPABASE_URL,oldService=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const reservationId='33333333-3333-3333-3333-333333333333';
+ let reservation={id:reservationId,pro_email:'pro@test.invalid',client_email:'client@test.invalid',status:'en_attente'};
+ try{
+  delete process.env.BEAUTYBOOK_BACKEND_URL;
+  process.env.SUPABASE_URL='https://supabase.test.invalid';
+  process.env.SUPABASE_SERVICE_ROLE_KEY='service-key-test';
+  globalThis.fetch=async(url,options={})=>{
+   if(url==='https://supabase.test.invalid/auth/v1/user')return Response.json({id:'11111111-1111-1111-1111-111111111111',email:'pro@test.invalid'});
+   if(url.startsWith(`https://supabase.test.invalid/rest/v1/Reservation?id=eq.${reservationId}`)){
+    const method=(options.method||'GET').toUpperCase();
+    if(method==='GET')return Response.json([reservation]);
+    if(method==='PATCH'){
+     const body=JSON.parse(options.body);
+     if(reservation.status!=='en_attente')return Response.json([]);
+     reservation={...reservation,...body};
+     return Response.json([reservation]);
+    }
+   }
+   throw new Error('Unexpected URL in reservation serverless test: '+url);
+  };
+
+  const accepted=await netlifyApi(new Request(`https://beautybook.netlify.app/.netlify/functions/api/reservations/${reservationId}`,{
+   method:'PUT',
+   headers:{'content-type':'application/json',authorization:'Bearer user-jwt'},
+   body:JSON.stringify({status:'confirme'}),
+  }));
+  assert.equal(accepted.status,200);
+  assert.deepEqual(await accepted.json(),{success:true,reservation,changed:true,notifications_emitted:false});
+
+  const repeated=await netlifyApi(new Request(`https://beautybook.netlify.app/.netlify/functions/api/reservations/${reservationId}`,{
+   method:'PUT',
+   headers:{'content-type':'application/json',authorization:'Bearer user-jwt'},
+   body:JSON.stringify({status:'confirme'}),
+  }));
+  assert.equal(repeated.status,200);
+  assert.equal((await repeated.json()).changed,false);
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldBase===undefined)delete process.env.BEAUTYBOOK_BACKEND_URL;else process.env.BEAUTYBOOK_BACKEND_URL=oldBase;
+  if(oldUrl===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=oldUrl;
+  if(oldService===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldService;
+ }
+});
