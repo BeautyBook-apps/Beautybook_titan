@@ -59,7 +59,7 @@ export function createAuthSessionLifecycle({
           backup.clear();
           apply(null);
         } else {
-          onUnavailable();
+          onUnavailable(error);
           retryLater(retryDelay);
           retryDelay = Math.min(retryDelay * 2, 30000);
         }

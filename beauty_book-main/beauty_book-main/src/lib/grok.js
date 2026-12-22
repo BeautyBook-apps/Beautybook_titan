@@ -2,6 +2,7 @@
 // Toutes les requêtes passent par le serveur. Aucune clé fournisseur ne doit
 // être incluse dans le bundle navigateur.
 import { recordChatUsage } from './apiUsage';
+import { requestMariaChat } from './mariaChatTransport';
 
 const LS_AGENT_ID = 'bb_grok_agent_id';
 export const DEFAULT_AGENT_ID = 'agent_xGMVEL6cEMKtWzG8';
@@ -35,7 +36,7 @@ export async function grokChat(messages, opts = {}) {
   const body = {
     messages,
     system: opts.system,
-    model: opts.model || 'deepseek-chat',
+    model: opts.model || 'deepseek-flash',
     max_tokens: opts.max_tokens || 800,
   };
   if (opts.enableTools && opts.salonEmail) {
@@ -43,36 +44,7 @@ export async function grokChat(messages, opts = {}) {
     body.tool_context = { pro_email: opts.salonEmail };
   }
 
-  const endpoints = ['/api/xai-chat', '/api/deepseek-chat'];
-  let firstError = null;
-  let lastError = null;
-  let data = null;
-
-  for (const endpoint of endpoints) {
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(60000),
-      });
-      const candidate = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const error = new Error(candidate?.error || 'Le service IA est momentanément indisponible.');
-        error.status = res.status;
-        firstError ||= error;
-        lastError = error;
-        continue;
-      }
-      data = candidate;
-      break;
-    } catch (error) {
-      firstError ||= error;
-      lastError = error;
-    }
-  }
-
-  if (!data) throw firstError || lastError || new Error('Le service IA est momentanément indisponible.');
+  const data = await requestMariaChat(body);
 
   const content = data?.content || '';
   if (!content.trim()) throw new Error('Réponse IA vide.');
@@ -81,7 +53,7 @@ export async function grokChat(messages, opts = {}) {
   try {
     if (data?.usage) {
       recordChatUsage({
-        model: data.model || opts.model || 'deepseek-chat',
+        model: data.model || opts.model || 'deepseek-flash',
         promptTokens: data.usage.prompt_tokens,
         completionTokens: data.usage.completion_tokens,
         feature: opts.feature || 'other',

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
+import { createPersistentAuthStorage } from '../lib/persistentAuthStorage.js';
 
 const rawUrl = import.meta.env.VITE_SUPABASE_URL || 'https://vimusrczrjvefsbljtmf.supabase.co';
 const supabaseUrl = String(rawUrl).trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
@@ -55,11 +56,11 @@ const nativeAuthStorage = isNativeRuntime() ? {
 
 // Match Supabase's default key so existing installed sessions are preserved.
 const authStorageKey = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
+const authStorage = nativeAuthStorage || createPersistentAuthStorage();
 
 export async function clearPersistedAuthSession() {
   for (const key of [authStorageKey, `${authStorageKey}-user`, `${authStorageKey}-code-verifier`]) {
-    if (nativeAuthStorage) await nativeAuthStorage.removeItem(key);
-    else { try { window.localStorage.removeItem(key); } catch { /* storage unavailable */ } }
+    await authStorage.removeItem(key);
   }
 }
 
@@ -71,7 +72,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey,
       autoRefreshToken: true,
       detectSessionInUrl: true,
       flowType: browserAuthFlow,
-      ...(nativeAuthStorage ? { storage: nativeAuthStorage } : {}),
+      storage: authStorage,
     },
     realtime: {
       params: {

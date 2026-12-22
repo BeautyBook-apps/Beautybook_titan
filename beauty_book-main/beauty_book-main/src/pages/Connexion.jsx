@@ -266,9 +266,11 @@ export default function Connexion() {
       // échec de connexion si la table profiles ou ses policies sont en panne.
       try { await createAuthFlows(supabase).ensureProfile(data.user); }
       catch (profileError) { console.warn('[Auth] Connecté, profil à synchroniser :', profileError); }
-      localStorage.setItem("bb_onboarded", "1");
-      if (remember) { localStorage.setItem("bb_remember_email", email.trim()); localStorage.setItem("bb_remember", "1"); }
-      else { localStorage.removeItem("bb_remember_email"); localStorage.removeItem("bb_remember"); }
+      try {
+        localStorage.setItem("bb_onboarded", "1");
+        if (remember) { localStorage.setItem("bb_remember_email", email.trim()); localStorage.setItem("bb_remember", "1"); }
+        else { localStorage.removeItem("bb_remember_email"); localStorage.removeItem("bb_remember"); }
+      } catch { /* Preferences must not turn a persisted login into an error. */ }
       // Coffre chiffré : enregistre le mot de passe sur cet appareil si l'utilisateur l'a demandé
       if (savePwdDevice) {
         try { await savePassword(data.user.id, password); } catch {}

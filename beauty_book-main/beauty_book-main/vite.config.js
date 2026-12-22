@@ -35,7 +35,13 @@ export default defineConfig(({ mode }) => {
   );
 
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      name: 'beautybook-build-marker',
+      transformIndexHtml() {
+        const revision = process.env.COMMIT_REF || process.env.VERCEL_GIT_COMMIT_SHA || '';
+        return [{ tag: 'meta', attrs: { name: 'beautybook-build', content: /^[a-f0-9]{7,40}$/i.test(revision) ? revision : 'local' }, injectTo: 'head' }];
+      },
+    }],
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(cleanSupabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),

@@ -605,6 +605,11 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
   const [icsData, setIcsData] = useState(null);
   const [crgCode] = useState(() => generateCRG());
   const [bookingCode] = useState(() => generateBookingCode());
+  // Keep the customer-facing booking code short and readable, but use a
+  // separate stable key for backend idempotency (the API requires 16+ chars).
+  const [reservationRequestKey] = useState(() => (
+    globalThis.crypto?.randomUUID?.() || `bb-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`
+  ));
   const [confirmedBookingCode, setConfirmedBookingCode] = useState(bookingCode);
   const submitInFlightRef = useRef(false);
   const [editingLieu, setEditingLieu] = useState(false);
@@ -903,7 +908,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
       payment_type: pType,
       crg_code: crgCode,
       booking_code: bookingCode,
-      idempotency_key: bookingCode,
+      idempotency_key: reservationRequestKey,
       notes: clientNotes || "",
       custom_answers: booking.customAnswers || {},
       custom_answer_labels: questionLabels || {},
@@ -943,7 +948,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${session.access_token}`,
-            'Idempotency-Key': bookingCode,
+            'Idempotency-Key': reservationRequestKey,
           },
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(60000),

@@ -1,4 +1,5 @@
 import { assert, HttpError } from '../lib/errors.js';
+import { deepseekModel } from '../../../shared/deepseek.js';
 
 export async function openaiRequest(path, payload, { binary = false, fetchImpl = fetch, timeoutMs=45000 } = {}) {
   assert(process.env.OPENAI_API_KEY, 503, 'AI_NOT_CONFIGURED', 'Le service IA est temporairement indisponible.');
@@ -50,7 +51,7 @@ export function extractText(response) {
 export async function generateText({ input, instructions, tools, max_output_tokens = 1600 }) {
   if (process.env.DEEPSEEK_API_KEY) {
     return deepseekRequest('responses', {
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+      model: deepseekModel(process.env.DEEPSEEK_MODEL),
       input,
       instructions,
       tools,

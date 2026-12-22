@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Test de persistance BeautyBook</title>
+<h1>Test local de persistance</h1>
+<p>Compte fictif, fournisseur simulé. Aucune connexion à un compte réel.</p>
+<p id="status" role="status">Chargement…</p>
+<button id="login">Connecter le compte fictif</button>
+<button id="logout">Déconnecter le compte fictif</button>
+<script type="module">
+  import { createClient } from '@supabase/supabase-js';
+  import { createPersistentAuthStorage } from '/src/lib/persistentAuthStorage.js';
+  const status = document.querySelector('#status');
+  const client = createClient('https://fixture.supabase.co', 'fixture-public-key', {
+    auth: {
+      storageKey: 'beautybook-browser-persistence-fixture',
+      storage: createPersistentAuthStorage({ local: {
+        getItem: () => null,
+        setItem: () => { throw new DOMException('Quota test', 'QuotaExceededError'); },
+        removeItem: () => {},
+      } }),
+      persistSession: true, autoRefreshToken: false, detectSessionInUrl: false,
+    },
+    global: { fetch: async url => {
+      if (String(url).includes('/logout')) return new Response(null, { status: 204 });
+      if (!String(url).includes('grant_type=password')) throw new Error('Unexpected request in fixture');
+      return Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600,
+        token_type: 'bearer', user: { id: 'fixture-user', email: 'fixture@example.invalid' } });
+    } },
+  });
+  async function show() {
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    status.textContent = data.session ? 'CONNECTÉ : session retrouvée dans IndexedDB' : 'DÉCONNECTÉ : aucune session';
+  }
+  document.querySelector('#login').onclick = async () => {
+    try {
+      const { error } = await client.auth.signInWithPassword({ email: 'fixture@example.invalid', password: 'fixture-password' });
+      if (error) throw error;
+      await show();
+    } catch (error) { status.textContent = `ÉCHEC : ${error.message}`; }
+  };
+  document.querySelector('#logout').onclick = async () => {
+    try {
+      const { error } = await client.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      await show();
+    } catch (error) { status.textContent = `ÉCHEC : ${error.message}`; }
+  };
+  show().catch(error => { status.textContent = `ÉCHEC : ${error.message}`; });
+</script>
+</html>

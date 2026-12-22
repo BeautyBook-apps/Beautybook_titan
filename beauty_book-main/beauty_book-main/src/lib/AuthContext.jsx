@@ -89,10 +89,12 @@ export const AuthProvider = ({ children }) => {
       auth: supabase.auth,
       onSession: applySession,
       clearPersistedSession: clearPersistedAuthSession,
-      onUnavailable: () => {
+      onUnavailable: error => {
         if (disposed) return;
         setIsLoadingAuth(false);
-        setAuthError({ type: 'session_unavailable', message: 'Connexion momentanément indisponible. Votre session sera récupérée dès le retour du réseau.' });
+        setAuthError({ type: 'session_unavailable', message: error?.name === 'AuthPersistenceError'
+          ? error.message
+          : 'Connexion momentanément indisponible. Votre session sera récupérée dès le retour du réseau.' });
       },
     });
     sessionLifecycle.current = lifecycle;

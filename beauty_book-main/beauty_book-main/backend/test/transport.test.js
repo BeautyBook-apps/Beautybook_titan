@@ -16,6 +16,24 @@ test('request attaches the current session and preserves request ID errors',asyn
   }}),error=>error.status===401 && error.requestId==='req-1');
 });
 
+test('reservation requests preserve the idempotency header',async()=>{
+  await requestApi('/reservations',{method:'POST',headers:{'Idempotency-Key':'bb-request-1234567890'},body:'{}'}, {
+    fetchImpl:async(_,options)=>{
+      assert.equal(options.headers.get('Idempotency-Key'),'bb-request-1234567890');
+      return Response.json({success:true});
+    },
+  });
+});
+
+test('reservation requests preserve the idempotency header',async()=>{
+  await requestApi('/reservations',{method:'POST',headers:{'Idempotency-Key':'bb-request-1234567890'},body:'{}'}, {
+    fetchImpl:async(_,options)=>{
+      assert.equal(options.headers.get('Idempotency-Key'),'bb-request-1234567890');
+      return Response.json({success:true});
+    },
+  });
+});
+
 test('private history does not send an anonymous request',async()=>{
   await assert.rejects(requestApi('/image-jobs',{requireAuth:true},{
     getSession:async()=>null,fetchImpl:async()=>assert.fail('No anonymous request'),

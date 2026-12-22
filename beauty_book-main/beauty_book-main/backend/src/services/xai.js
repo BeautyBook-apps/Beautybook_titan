@@ -1,5 +1,6 @@
 import { assert, HttpError } from '../lib/errors.js';
 import { getSalonServices, getAvailableSlots } from '../../../api/_lib/salonData.js';
+import { deepseekModel } from '../../../shared/deepseek.js';
 
 const XAI_URL = 'https://api.x.ai/v1';
 
@@ -38,7 +39,8 @@ async function chatRequest(payload) {
         headers: { Authorization: `Bearer ${deepseekKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
-          model: envValue('DEEPSEEK_MODEL') || 'deepseek-chat',
+          model: deepseekModel(envValue('DEEPSEEK_MODEL')),
+          thinking: { type: 'disabled' },
         }),
         signal: AbortSignal.timeout(180000),
       });

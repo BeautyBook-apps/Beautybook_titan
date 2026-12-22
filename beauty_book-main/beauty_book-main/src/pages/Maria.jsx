@@ -27,6 +27,7 @@ import { useAuthGate } from "@/hooks/useAuthGate";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import AuthModal from "@/components/ui/AuthModal";
 import { grokChat } from "@/lib/grok";
+import { mariaChatErrorMessage } from "@/lib/mariaChatTransport";
 import { dictationErrorMessage, isDictationSupported } from "@/lib/dictation";
 import { getProActivityStats, formatStatsForMaria } from "@/lib/proStats";
 import { getMariaAudio, stopMariaAudio } from "@/lib/mariaSpeech";
@@ -1103,16 +1104,7 @@ Si l'utilisateur dit "Salut" → réponds normalement SANS action JSON.`;
 
     } catch (err2) {
       console.error("[Maria] All APIs failed:", err2);
-      const errMsg = err2?.message || '';
-      if (errMsg.includes('402') || errMsg.includes('credit') || errMsg.includes('balance') || errMsg.includes('insufficient')) {
-        reply = "Le service IA est momentanément indisponible. Réessayez plus tard.";
-      } else if (errMsg.includes('401') || errMsg.includes('unauthorized') || errMsg.includes('Invalid')) {
-        reply = "Votre session a expiré ou le service est indisponible. Reconnectez-vous avant de réessayer.";
-      } else if (errMsg.includes('Failed to fetch') || errMsg.includes('NetworkError') || errMsg.includes('CORS')) {
-        reply = "⚠️ Impossible de contacter l'API. Vérifiez votre connexion internet.";
-      } else {
-        reply = "Oups, j'ai un petit souci technique pour le moment. Réessaie dans quelques instants !";
-      }
+      reply = mariaChatErrorMessage(err2);
     }
 
     // Accumuler les données du profil pro si step guidé

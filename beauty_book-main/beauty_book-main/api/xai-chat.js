@@ -1,5 +1,6 @@
 // ─── Proxy du service IA pour le chatbot (DeepSeek / xAI) ─────────────────────
 import { getSalonServices, getAvailableSlots } from './_lib/salonData.js';
+import { deepseekModel } from '../shared/deepseek.js';
 
 function envValue(name) {
   return String(process.env[name] || '').trim().replace(/^['"]|['"]$/g, '');
@@ -11,7 +12,7 @@ function providers() {
       name: 'DeepSeek',
       key: envValue('DEEPSEEK_API_KEY'),
       url: 'https://api.deepseek.com/chat/completions',
-      model: envValue('DEEPSEEK_MODEL') || 'deepseek-chat',
+      model: deepseekModel(envValue('DEEPSEEK_MODEL')),
     },
     {
       name: 'xAI',
@@ -82,6 +83,7 @@ export default async function handler(req, res) {
           messages: finalMessages,
           max_tokens: maxTokens,
           temperature: 0.7,
+          ...(provider.name === 'DeepSeek' ? { thinking: { type: 'disabled' } } : {}),
         }),
         signal: AbortSignal.timeout(45000),
       });
