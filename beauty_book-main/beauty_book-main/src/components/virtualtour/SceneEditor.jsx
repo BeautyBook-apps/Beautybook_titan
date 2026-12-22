@@ -1,9 +1,8 @@
 import BeautyImage from '@/components/ui/BeautyImage';
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef } from "react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { X, Upload, Loader2, Trash2, HelpCircle, GripVertical, Image, Box, CheckCircle2 } from "lucide-react";
 import { entities, uploadFile } from '@/api/entities';
-import { supabase } from '@/api/supabaseClient';
 import PhotoGuide from "@/components/virtualtour/PhotoGuide";
 
 async function uploadImage(file) {
@@ -13,6 +12,11 @@ async function uploadImage(file) {
 
 const isHdrFile = (file) => /\.(hdr|hdri|exr)$/i.test(file?.name || '') || ['image/vnd.radiance', 'image/x-hdr', 'image/exr', 'image/x-exr'].includes(file?.type);
 const isHdrScene = (scene) => Boolean(scene?.hdr_url || scene?.hdri_url || scene?.asset_type === 'hdr');
+const getScenePreviewUrl = (scene) => {
+  const imageUrl = scene?.preview_url || scene?.thumbnail_url || scene?.image_url || '';
+  if (!imageUrl || isHdrScene(scene) || /\.(hdr|hdri|exr)(?:$|[?#])/i.test(imageUrl)) return '';
+  return imageUrl;
+};
 
 // ── Progress indicator pour multi-upload ──
 function UploadProgress({ current, total, fileName }) {
@@ -163,7 +167,14 @@ export default function SceneEditor({ visite, theme = "dark", onSave, onClose })
   const handleSave = async () => {
     setSaving(true);
     const cleanScenes = scenes.map(({ _id, _floorplan_url, ...rest }) => rest);
-    const updateData = { scenes: cleanScenes };
+    const firstPreview = cleanScenes.map(getScenePreviewUrl).find(Boolean);
+    const updateData = {
+      scenes: cleanScenes,
+      // Une couverture dédiée permet à la fiche immobilière d'afficher la
+      // bonne image de visite sans tenter de rendre un fichier HDR/EXR dans
+      // une balise <img>.
+      ...(visite.cover_url || !firstPreview ? {} : { cover_url: firstPreview }),
+    };
     const updated = await entities.VisiteVirtuelle.update(visite.id, updateData);
     onSave(updated);
     setSaving(false);

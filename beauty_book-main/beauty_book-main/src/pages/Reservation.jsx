@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
@@ -17,6 +17,20 @@ export default function Reservation() {
   const [step, setStep] = useState(1);
   const [proProfile, setProProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(Boolean(proEmail));
+
+  // Les trois étapes partagent l'URL /reservation, donc AppShell peut
+  // conserver l'ancien scroll. Chaque changement d'étape doit commencer en
+  // haut de page, y compris quand l'utilisateur revient en arrière.
+  useLayoutEffect(() => {
+    const resetScroll = () => {
+      document.getElementById("app-content")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      document.scrollingElement?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    };
+    resetScroll();
+    const frame = requestAnimationFrame(resetScroll);
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {

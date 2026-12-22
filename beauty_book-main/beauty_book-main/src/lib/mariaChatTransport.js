@@ -1,7 +1,15 @@
 export async function requestMariaChat(body, fetchImpl = globalThis.fetch) {
-  // Alternate URLs recover a missing Netlify rewrite. A real provider error
-  // must not send the same paid request twice through two aliases.
-  for (const endpoint of ['/api/xai-chat', '/api/deepseek-chat', '/.netlify/functions/deepseek-chat']) {
+  // On Netlify, call the function directly first. Some deployments can serve
+  // the SPA fallback for a rewrite under /api; that response must not prevent
+  // Maria from reaching the actual DeepSeek serverless function. The /api
+  // aliases remain useful for local Vite/backend and older deployments.
+  const endpoints = import.meta.env?.PROD
+    ? ['/.netlify/functions/deepseek-chat', '/api/xai-chat', '/api/deepseek-chat']
+    : ['/api/xai-chat', '/api/deepseek-chat', '/.netlify/functions/deepseek-chat'];
+
+  // A real provider error must not send the same paid request twice through
+  // two aliases. We only continue when the route itself is missing.
+  for (const endpoint of endpoints) {
     let response;
     try {
       response = await fetchImpl(endpoint, {

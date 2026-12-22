@@ -19,10 +19,13 @@ function normalizeSupabaseUrl(raw) {
 
 const SUPABASE_URL = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
 const SERVICE_ROLE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const ANON_KEY = String(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+// Netlify n'expose pas toujours la clé publique séparément. La clé service_role
+// suffit ici pour appeler auth.getUser avec le JWT du client et permet au
+// fallback de fonctionner avec la configuration serveur déjà requise.
+const ANON_KEY = String(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || SERVICE_ROLE_KEY).trim();
 
 function serverConfigError() {
-  return !SUPABASE_URL || !SERVICE_ROLE_KEY || !ANON_KEY;
+  return !SUPABASE_URL || !SERVICE_ROLE_KEY;
 }
 
 function adminClient() {
@@ -197,7 +200,6 @@ export const handler = async (event) => {
         service_name,
         service_price,
         date,
-        time: time_slot,
         time_slot,
         end_time_slot: endSlot,
         duration_min: dur,

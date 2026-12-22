@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { ArrowLeft, Save, Scissors, Gem, Paintbrush, Flower2, Sparkles, Droplets, Zap, MessageSquare, ChevronRight, Check, Lightbulb } from "lucide-react";
+import { useState, useEffect, useLayoutEffect } from "react";
+import { ArrowLeft, Save, Scissors, Gem, Paintbrush, Flower2, Sparkles, Droplets, Zap, MessageSquare, ChevronRight, Lightbulb } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 import { getQuestionsForPrestation } from "@/lib/serviceQuestions";
 
@@ -48,6 +48,20 @@ export default function StepQuestionnaire({
   const { questions, categoryKey: catKey, categoryLabel: catLabel, catTip, catIcon } =
     getQuestionsForPrestation({ service: primaryService, bundle, includedServices });
   const CatIcon = ICON_COMPONENTS[catIcon] || Scissors;
+
+  // La page de réservation reste montée dans le même conteneur global entre
+  // les étapes. Réinitialiser la position ici évite d'ouvrir le questionnaire
+  // au milieu après un retour depuis la confirmation ou une navigation mobile.
+  useLayoutEffect(() => {
+    const scrollTop = () => {
+      document.getElementById("app-content")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+      document.scrollingElement?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    };
+    scrollTop();
+    const frame = requestAnimationFrame(scrollTop);
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const [answers, setAnswers] = useState(() => {
     // Au retour depuis le récapitulatif (« Modifier »), on repart des réponses

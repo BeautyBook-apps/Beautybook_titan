@@ -50,6 +50,42 @@ const toAmount = (value) => {
 
 const getVirtualSceneSource = (scene) => scene?.hdr_url || scene?.hdri_url || scene?.image_url || "";
 const hasVirtualTourScenes = (tour) => Boolean(tour?.scenes?.some(scene => getVirtualSceneSource(scene)));
+const getVirtualScenePreview = (scene, fallback = "") => {
+  const explicitPreview = [
+    scene?.preview_url,
+    scene?.thumbnail_url,
+    scene?.cover_url,
+    scene?.poster_url,
+    scene?.image_preview_url,
+  ].find(url => url && !/\.(hdr|hdri|exr)(?:$|[?#])/i.test(String(url)));
+  if (explicitPreview) return explicitPreview;
+
+  // Les fichiers HDR/HDri/EXR ne peuvent pas être affichés dans une balise
+  // image classique. On utilise donc image_url uniquement lorsqu'il s'agit
+  // réellement d'une image web, sinon on retombe sur la photo de l'annonce.
+  const imageUrl = scene?.image_url || "";
+  const isPanoramaAsset = imageUrl === scene?.hdr_url
+    || imageUrl === scene?.hdri_url
+    || /\.(hdr|hdri|exr)(?:$|[?#])/i.test(imageUrl);
+  return imageUrl && !isPanoramaAsset ? imageUrl : fallback;
+};
+
+const trimDescription = (value, limit = 320) => {
+  const text = String(value || "").trim();
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit).trim()}…`;
+};
+
+const isDescriptionHeading = (value) => /^[A-ZÀ-Ü0-9\s&'’./-]{4,}:$/.test(String(value || "").trim());
+
+const getDescriptionFeatureLabel = (value, index) => {
+  const text = String(value || "").toLowerCase();
+  if (/emplacement|zone commerciale|commune|secteur|agglomération|quartier/.test(text)) return "Emplacement stratégique";
+  if (/prêt|immédiat|sans travaux|travailler|installation/.test(text)) return "Prêt à exploiter";
+  if (/équipement|salarié|parking|climatisation|vitrine|pmr/.test(text)) return "Équipements professionnels";
+  if (/loyer|taxe|surface|dpe|consommation|revenu|prix|charges/.test(text)) return "Données essentielles";
+  return ["Atouts du bien", "Potentiel professionnel", "Cadre de travail", "Informations clés"][index] || "Détails de l’offre";
+};
 
 function MessageModal({ listing, onClose }) {
   const [name, setName] = useState("");
@@ -306,7 +342,31 @@ export default function ImmobilierDetail() {
   const mapItem = [{ id: data.id || id || "listing", title: data.title, address: data.location || data.address, postal_code: data.postal_code, city: data.city, latitude: data.latitude ?? data._lat, longitude: data.longitude ?? data._lng, price: data.price }];
   const appleMapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(addressLabel || data.title || "Emplacement du local")}`;
   const tourReady = hasVirtualTourScenes(virtualTour);
-  const tourPreview = virtualTour?.scenes?.find(scene => scene?.image_url)?.image_url;
+  const tourPreview = getVirtualScenePreview({ image_url: virtualTour?.cover_url || virtualTour?.preview_url }, "")
+    || virtualTour?.scenes?.map(scene => getVirtualScenePreview(scene, "")).find(Boolean)
+    || "";
+  const descriptionFallback = "Aucune description fournie pour cette offre.";
+  const descriptionText = String(data.description || descriptionFallback).trim();
+  const descriptionParagraphs = descriptionText
+    .split(/\n+/)
+    .map(paragraph => paragraph.trim())
+    .filter(Boolean)
+    .filter(paragraph => !isDescriptionHeading(paragraph));
+  const descriptionBlocks = descriptionParagraphs.length > 1
+    ? descriptionParagraphs
+    : (descriptionParagraphs[0]?.match(/[^.!?]+[.!?]+/g)?.map(sentence => sentence.trim()).filter(Boolean) || descriptionParagraphs);
+  const descriptionIntroBlocks = descriptionBlocks.slice(0, 2);
+  const descriptionIntro = descriptionIntroBlocks.join(" ") || descriptionFallback;
+  const fallbackFeatureBlocks = [
+    data.surface ? `Surface totale : ${data.surface}` : "",
+    data.equip ? `Équipement : ${data.equip}` : "",
+    data.dpe ? `DPE : ${data.dpe}` : "",
+    data.location ? `Localisation : ${data.location}` : "",
+  ].filter(Boolean);
+  const sourceFeatureBlocks = descriptionBlocks.slice(2);
+  const descriptionFeatures = [...sourceFeatureBlocks, ...fallbackFeatureBlocks].slice(0, 4);
+  const descriptionOverflow = sourceFeatureBlocks.slice(4);
+  const descriptionHasMore = descriptionText.length > 500 || descriptionOverflow.length > 0 || descriptionFeatures.some(text => text.length > 230);
 
   if (showVirtualTour && tourReady) {
     return <PanoViewer scenes={virtualTour.scenes} floorplanUrl={virtualTour.floorplan_url} propertyName={data.title} propertyAddress={addressLabel} onClose={() => setShowVirtualTour(false)} />;
@@ -501,33 +561,38 @@ export default function ImmobilierDetail() {
         </div>
 
         {/* Visite virtuelle 3D */}
-        <div className="bg-white rounded-3xl p-4 shadow-sm">
+        <div className="overflow-hidden rounded-[30px] border border-blue-100 bg-[#f2f7ff] p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3">
-            <div className="w-8 h-8 bg-blue-50 rounded-xl flex items-center justify-center">
+            <div className="w-9 h-9 bg-blue-100 rounded-xl flex items-center justify-center">
               <Box className="w-4 h-4 text-blue-600" />
             </div>
-            <span className="text-[13px] font-black text-gray-900 uppercase tracking-wider">VISITE VIRTUELLE 3D</span>
+            <div>
+              <span className="block text-[13px] font-black text-blue-950 uppercase tracking-wider">VISITE VIRTUELLE 3D</span>
+              <span className="block text-[10px] font-bold text-blue-500">Aperçu immersif de l’offre</span>
+            </div>
           </div>
           <button
             onClick={() => tourReady && setShowVirtualTour(true)}
             disabled={virtualTourLoading || !tourReady}
-            className="relative w-full h-40 rounded-2xl overflow-hidden active:scale-[0.99] transition-all disabled:cursor-not-allowed"
+            aria-label={tourReady ? "Lancer la visite virtuelle 3D" : "Visite virtuelle 3D en préparation"}
+            className="relative w-full h-48 rounded-[22px] overflow-hidden bg-gradient-to-br from-[#08243a] via-[#123f68] to-[#2853bd] active:scale-[0.99] transition-all duration-200 disabled:cursor-not-allowed"
           >
             {tourPreview ? (
-              <BeautyImage src={tourPreview} alt="Aperçu de la visite 3D" className="w-full h-full object-cover" />
+              <BeautyImage src={tourPreview} alt="Aperçu de la visite 3D de l’offre immobilière" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full bg-gradient-to-br from-slate-950 via-cyan-950 to-blue-900 flex flex-col items-center justify-center gap-2">
-                <span className="text-cyan-100/80 text-[10px] font-black uppercase tracking-[0.2em]">Panorama HDR / HDRI / EXR</span>
+              <div className="w-full h-full flex flex-col items-center justify-center gap-2">
+                <Box className="w-12 h-12 text-blue-200/90" strokeWidth={1.5} />
+                <span className="text-blue-100/80 text-[10px] font-black uppercase tracking-[0.2em]">Panorama immersif</span>
               </div>
             )}
-            <div className={`absolute inset-0 flex flex-col items-center justify-center gap-2 ${tourPreview ? "bg-black/40" : "bg-black/10"}`}>
-              <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg">
+            <div className={`absolute inset-0 flex flex-col items-center justify-center gap-2 ${tourPreview ? "bg-gradient-to-t from-[#05182b]/70 via-black/10 to-[#05182b]/20" : "bg-black/5"}`}>
+              <div className="w-14 h-14 bg-white/95 rounded-full flex items-center justify-center shadow-xl shadow-blue-950/30">
                 <Box className="w-6 h-6 text-blue-600" />
               </div>
-              <span className="text-white text-[12px] font-black uppercase tracking-widest">{virtualTourLoading ? "Chargement de la visite..." : tourReady ? "Lancer la visite 3D" : "Visite en préparation"}</span>
+              <span className="text-white text-[12px] font-black uppercase tracking-widest drop-shadow">{virtualTourLoading ? "Chargement de la visite..." : tourReady ? "Lancer la visite 3D" : "Visite en préparation"}</span>
             </div>
           </button>
-          <p className="text-[11px] text-gray-400 font-medium text-center mt-2">{tourReady ? "Explorez l'espace à 360° avant votre visite" : "Un panorama HDR/HDRI/EXR sera bientôt disponible"}</p>
+          <p className="text-[11px] text-blue-700/70 font-medium text-center mt-2">{tourReady ? "Explorez l’espace à 360° avant votre visite" : "La prévisualisation sera disponible dès que la visite sera publiée"}</p>
         </div>
 
         {/* Nombre de sièges & Propriétaire */}
@@ -574,19 +639,47 @@ export default function ImmobilierDetail() {
         </div>
 
         {/* Description */}
-        <div className="bg-white rounded-3xl p-4 shadow-sm">
-          <h2 className="text-[16px] font-black text-gray-900 mb-2">Description</h2>
-          <div className="space-y-3 text-[13px] text-gray-600 leading-7 text-justify break-words">
-            {(data.description || "Aucune description fournie pour cette offre.")
-              .split(/\n+/)
-              .filter(Boolean)
-              .map((paragraph, index) => (
-                <p key={index}>{showFullDesc || paragraph.length <= 180 ? paragraph : `${paragraph.slice(0, 180).trim()}…`}</p>
-              ))}
+        <div className="relative overflow-hidden rounded-[30px] border border-orange-100/80 bg-[#fffaf6] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            <span className="rounded-full bg-orange-100 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-orange-700">
+              {String(data.badge || data.type || "Offre professionnelle").replace(/_/g, " ")}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
+              <CheckCircle className="h-3.5 w-3.5" />
+              {data.verified ? "Annonce vérifiée" : "Informations de l’offre"}
+            </span>
           </div>
-          {data.description?.length > 180 && (
-            <button onClick={() => setShowFullDesc(v => !v)} className="mt-2 text-primary text-[12px] font-black uppercase tracking-wider">
-              {showFullDesc ? "RÉDUIRE" : "LIRE LA SUITE"}
+
+          <h2 className="text-[22px] font-black leading-tight text-gray-950">Présentation &amp; caractéristiques</h2>
+          <p className="mt-3 text-[14px] leading-7 text-slate-700 break-words">
+            {showFullDesc ? descriptionIntro : trimDescription(descriptionIntro)}
+          </p>
+
+          {descriptionFeatures.length > 0 && (
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              {descriptionFeatures.map((feature, index) => (
+                <article key={`${feature}-${index}`} className="min-w-0 rounded-2xl border border-white bg-white p-3.5 shadow-[0_8px_24px_rgba(30,41,59,0.05)]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-orange-50 text-[12px] font-black text-primary">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <h3 className="mt-3 text-[13px] sm:text-[15px] font-black leading-snug text-gray-950">{getDescriptionFeatureLabel(feature, index)}</h3>
+                  <p className={`mt-2 text-[12px] sm:text-[13px] leading-5 text-slate-500 break-words ${showFullDesc ? "" : "line-clamp-4"}`}>
+                    {showFullDesc ? feature : trimDescription(feature, 180)}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {showFullDesc && descriptionOverflow.length > 0 && (
+            <div className="mt-4 space-y-3 border-t border-orange-100 pt-4 text-[13px] leading-7 text-slate-600 break-words">
+              {descriptionOverflow.map((paragraph, index) => <p key={`${paragraph}-${index}`}>{paragraph}</p>)}
+            </div>
+          )}
+
+          {descriptionHasMore && (
+            <button onClick={() => setShowFullDesc(v => !v)} className="mt-4 text-primary text-[11px] font-black uppercase tracking-[0.14em]">
+              {showFullDesc ? "Réduire" : "Lire la suite"}
             </button>
           )}
         </div>
