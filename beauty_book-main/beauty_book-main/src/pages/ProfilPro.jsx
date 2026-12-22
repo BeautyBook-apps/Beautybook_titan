@@ -6,9 +6,9 @@ import { supabase } from '@/api/supabaseClient';
 import {
   Settings, Share2, Star, Calendar, Users, LogOut,
   TrendingUp, Scissors, BarChart3, Camera, Moon,
-  Wallet, ArrowLeft, Radio, UserCircle, Network, Scan, Menu,
-  ChevronRight, Sparkles, Zap, Eye, FileText, Clapperboard, Building2,
-  Heart, Play, Video, Repeat2, Grid, Plus, LayoutGrid
+  Wallet, ArrowLeft, Radio, UserCircle, Menu,
+  ChevronRight, Sparkles, Eye, Clapperboard, Building2,
+  Heart, Video, Plus
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTheme } from "@/hooks/useTheme";
@@ -438,12 +438,24 @@ export default function ProfilPro() {
           const btnIcon = isDark ? "text-gray-200" : "text-gray-800";
           return (
             <div className="absolute top-4 left-0 right-0 px-5 flex items-center justify-between z-10">
-              <button
-                onClick={() => setMenuOpen(true)}
-                className={`w-11 h-11 ${btnBg} rounded-2xl flex items-center justify-center shadow-lg hover:shadow-xl active:scale-95 transition-all duration-200`}
-              >
-                <Menu className={`w-5 h-5 ${btnIcon}`} strokeWidth={2.5} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  aria-label="Retour à la page précédente"
+                  className={`w-11 h-11 ${btnBg} rounded-2xl flex items-center justify-center shadow-lg hover:shadow-xl active:scale-95 transition-all duration-200`}
+                >
+                  <ArrowLeft className={`w-5 h-5 ${btnIcon}`} strokeWidth={2.5} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen(true)}
+                  aria-label="Ouvrir le menu professionnel"
+                  className={`w-11 h-11 ${btnBg} rounded-2xl flex items-center justify-center shadow-lg hover:shadow-xl active:scale-95 transition-all duration-200`}
+                >
+                  <Menu className={`w-5 h-5 ${btnIcon}`} strokeWidth={2.5} />
+                </button>
+              </div>
 
               <button onClick={() => navigate("/pro/abonnements")} className={`px-5 py-2.5 rounded-full flex items-center gap-2 shadow-lg active:scale-95 transition-all ${isDark ? "bg-primary/90 shadow-primary/20" : "bg-primary shadow-primary/30"}`}>
                 <span className="text-white text-[12px] font-black uppercase tracking-wider">⭐ Abonnements</span>
@@ -462,16 +474,6 @@ export default function ProfilPro() {
             </div>
           );
         })()}
-
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label="Retour à la page précédente"
-          className={`absolute top-[5.25rem] left-5 z-10 inline-flex items-center gap-2 rounded-full px-4 py-2.5 shadow-md transition-all active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 ${theme === "night" || theme === "dark" ? "border border-gray-700 bg-gray-900/90 text-gray-200" : "bg-white/95 text-gray-800"}`}
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span className="text-[12px] font-black uppercase tracking-widest">Retour</span>
-        </button>
 
         {/* Profile Photo */}
         <div className="absolute -bottom-12 left-5 z-10">

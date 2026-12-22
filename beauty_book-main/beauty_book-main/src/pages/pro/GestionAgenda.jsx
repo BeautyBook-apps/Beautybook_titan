@@ -28,7 +28,7 @@ import {
   Plus, X, Search, ChevronRight, Rocket,
   Scissors, Users, Clock, Megaphone, TrendingUp, UserPlus,
   Calendar, CheckCircle, ArrowLeft,
-  Mail, Download, ChevronLeft, ChevronDown,
+  Mail, Download, Share2, ChevronLeft, ChevronDown,
   Loader2, KeyRound, Shield, XCircle, Pencil, Save,
   ScanLine
 } from "lucide-react";
@@ -860,9 +860,12 @@ function NouveauRdvModal({ onClose, proEmail, onCreated }) {
   const inputClass = "w-full bg-gray-100 rounded-2xl px-4 py-3.5 text-[14px] font-medium text-gray-900 outline-none focus:ring-2 focus:ring-primary/30 transition-all";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end">
+    <div className="fixed inset-0 z-[120] flex items-end">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white w-full rounded-t-3xl px-5 pt-4 pb-8 z-10 max-h-[82vh] overflow-y-auto" style={{ marginBottom: '64px' }}>
+      <div
+        className="relative z-10 w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-5 pt-4 pb-8 touch-pan-y"
+        style={{ paddingBottom: "calc(2rem + env(safe-area-inset-bottom, 1rem))" }}
+      >
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-[20px] font-black text-gray-900">Nouveau Rendez-vous</h2>
@@ -1613,13 +1616,62 @@ function CrmTab({ reservations, proEmail }) {
     c.email?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const exportCSV = () => {
+  const [exportStatus, setExportStatus] = useState("");
+
+  const buildClientCsv = () => {
     const rows = [["Nom", "Email", "Nb RDV", "Total €", "Dernier RDV"]];
     allClients.forEach(c => rows.push([c.name, c.email, c.rdvs.length, c.totalSpent, c.lastDate || ""]));
     const csv = rows.map(r => r.join(";")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    return new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  };
+
+  const exportCSV = async () => {
+    const blob = buildClientCsv();
+    try {
+      // On compatible browsers this opens the native file picker, allowing
+      // the user to save directly in the phone's Files/Downloads storage.
+      if (typeof window.showSaveFilePicker === "function") {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: "clients-beautybook.csv",
+          types: [{ description: "Fichier clients CSV", accept: { "text/csv": [".csv"] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        setExportStatus("Le fichier clients.csv a été enregistré.");
+        return;
+      }
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a"); a.href = url; a.download = "clients.csv"; a.click();
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "clients-beautybook.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setExportStatus("Le fichier clients.csv a été téléchargé dans les fichiers de l’appareil.");
+  };
+
+  const shareCSV = async () => {
+    const blob = buildClientCsv();
+    const file = new File([blob], "clients-beautybook.csv", { type: "text/csv" });
+    try {
+      if (typeof navigator.share === "function" &&
+        (typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] }))) {
+        await navigator.share({
+          title: "Clients BeautyBook",
+          text: `${allClients.length} clients enregistrés dans BeautyBook`,
+          files: [file],
+        });
+        setExportStatus("Le fichier clients.csv est prêt à être partagé.");
+        return;
+      }
+      await exportCSV();
+    } catch (error) {
+      if (error?.name !== "AbortError") setExportStatus("Le partage n’est pas disponible. Le fichier peut être téléchargé.");
+    }
   };
 
   if (selectedClient) {
@@ -1700,14 +1752,23 @@ function CrmTab({ reservations, proEmail }) {
           <p className="text-[12px] font-medium text-gray-400">{allClients.length} clients enregistrés</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={exportCSV} className="w-10 h-10 bg-gray-100 rounded-2xl flex items-center justify-center active:scale-95 transition-all">
+          <button onClick={exportCSV} aria-label="Télécharger la liste des clients" title="Télécharger la liste des clients" className="w-11 h-11 bg-gray-100 rounded-2xl flex items-center justify-center active:scale-95 transition-all">
             <Download className="w-4 h-4 text-gray-600" />
           </button>
-          <button onClick={() => setShowAdd(true)} className="w-10 h-10 bg-[#1a2035] rounded-2xl flex items-center justify-center active:scale-95 transition-all">
+          <button onClick={shareCSV} aria-label="Partager la liste des clients" title="Partager la liste des clients" className="w-11 h-11 bg-orange-50 rounded-2xl flex items-center justify-center active:scale-95 transition-all">
+            <Share2 className="w-4 h-4 text-primary" />
+          </button>
+          <button onClick={() => setShowAdd(true)} aria-label="Ajouter un client" title="Ajouter un client" className="w-11 h-11 bg-[#1a2035] rounded-2xl flex items-center justify-center active:scale-95 transition-all">
             <UserPlus className="w-4 h-4 text-white" />
           </button>
         </div>
       </div>
+
+      {exportStatus && (
+        <div role="status" className="rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 text-center text-[12px] font-bold text-orange-700">
+          {exportStatus}
+        </div>
+      )}
 
       <div className="flex items-center gap-2 bg-gray-100 rounded-2xl px-4 py-3">
         <Search className="w-4 h-4 text-gray-400 shrink-0" />
@@ -1776,9 +1837,12 @@ function CrmTab({ reservations, proEmail }) {
 
       {/* Modal ajout client */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-end">
+        <div className="fixed inset-0 z-[120] flex items-end">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowAdd(false)} />
-          <div className="relative bg-white w-full rounded-t-3xl px-5 pt-4 pb-24 z-10">
+          <div
+            className="relative z-10 w-full max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-5 pt-4 pb-24 touch-pan-y"
+            style={{ paddingBottom: "calc(6rem + env(safe-area-inset-bottom, 1rem))" }}
+          >
             <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
             <h3 className="text-[18px] font-black text-gray-900 mb-5">Nouveau client</h3>
             <div className="space-y-3">
@@ -1873,9 +1937,6 @@ function GestionTab({ onNavigate, travailNuit = false, onToggleNuit, horairesSum
           Découvrir Pro+
         </button>
       </div>
-      <button onClick={() => onNavigate("/profil-pro")} className="w-full text-center text-[12px] font-black text-primary uppercase tracking-widest py-3 active:scale-95 transition-all">
-        Quitter le mode professionnel
-      </button>
     </div>
   );
 }
