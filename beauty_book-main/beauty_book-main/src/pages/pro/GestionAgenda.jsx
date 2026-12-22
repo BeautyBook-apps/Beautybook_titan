@@ -2000,8 +2000,20 @@ export default function GestionAgenda() {
     const onProfileUpdated = (e) => {
       const d = e.detail || {};
     };
+    const refreshVisibleAgenda = () => {
+      if (document.visibilityState === "visible") void loadReservations();
+    };
     window.addEventListener('pro-profile-updated', onProfileUpdated);
-    return () => { unsubProfil(); if (rtChannel) supabase.removeChannel(rtChannel); clearInterval(pollInterval); window.removeEventListener('pro-profile-updated', onProfileUpdated); };
+    window.addEventListener('focus', refreshVisibleAgenda);
+    document.addEventListener('visibilitychange', refreshVisibleAgenda);
+    return () => {
+      unsubProfil();
+      if (rtChannel) supabase.removeChannel(rtChannel);
+      clearInterval(pollInterval);
+      window.removeEventListener('pro-profile-updated', onProfileUpdated);
+      window.removeEventListener('focus', refreshVisibleAgenda);
+      document.removeEventListener('visibilitychange', refreshVisibleAgenda);
+    };
   }, [proEmail]);
 
   const toggleAutoAccept = async () => {
@@ -2034,7 +2046,12 @@ export default function GestionAgenda() {
         <NouveauRdvModal
           onClose={() => setShowModal(false)}
           proEmail={proEmail}
-          onCreated={(rdv) => setReservations(prev => [rdv, ...prev])}
+          onCreated={async (rdv) => {
+            setReservations(prev => [rdv, ...prev.filter(item => item.id !== rdv.id)]);
+            // A reservation created from this agenda does not have to wait for
+            // the realtime INSERT event: the Auto switch applies immediately.
+            await confirmPendingReservations([rdv]);
+          }}
         />
       )}
       {selectedRdv && (
