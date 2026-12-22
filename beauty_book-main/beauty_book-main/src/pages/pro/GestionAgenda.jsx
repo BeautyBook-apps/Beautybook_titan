@@ -1879,6 +1879,31 @@ export default function GestionAgenda() {
 
   const proEmail = user?.email;
 
+  // Rehydrate the preference after AuthContext has restored the professional.
+  // Without this, the first render could read the "undefined" key and leave
+  // auto-confirmation disabled for the whole session.
+  useEffect(() => {
+    if (!proEmail) return;
+    const enabled = localStorage.getItem(`bb_auto_accept_${proEmail}`) === "true";
+    setAutoAccept(enabled);
+    autoAcceptRef.current = enabled;
+  }, [proEmail]);
+
+  const confirmPendingReservations = async (rows) => {
+    if (!autoAcceptRef.current) return;
+    const pending = (Array.isArray(rows) ? rows : []).filter(r => r?.status === "en_attente");
+    for (const rdv of pending) {
+      try {
+        const result = await transitionReservationOnce(rdv, "confirme");
+        if (result?.reservation) {
+          setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, ...result.reservation } : r));
+        }
+      } catch (error) {
+        console.error("Auto-accept error:", error);
+      }
+    }
+  };
+
   // Heures d'ouverture : toujours les vrais horaires du pro (Horaires & Congés),
   // jamais une valeur en dur. "Non configuré" si le pro n'a rien renseigné.
   // Avec le Mode Nuit actif, affiche les horaires de nuit effectifs.
@@ -1899,6 +1924,9 @@ export default function GestionAgenda() {
       console.log('[GestionAgenda] Loaded reservations:', data?.length, data);
       setReservations(data || []);
       mergePageCache(cacheKey, { reservations: data || [] });
+      // Also process reservations loaded before this page was opened. This
+      // makes the switch effective immediately, not only after the next poll.
+      await confirmPendingReservations(data || []);
       if (profils.length > 0) {
         const dbNight = !!profils[0].travail_nuit;
         const localNight = localStorage.getItem("bb_night_mode") === "true";
@@ -1949,12 +1977,7 @@ export default function GestionAgenda() {
             return [newRdv, ...prev];
           });
           // Auto-accept: lit depuis ref (toujours à jour, pas de stale closure)
-          if (autoAcceptRef.current && newRdv.status === "en_attente") {
-            try {
-              const result = await transitionReservationOnce(newRdv, "confirme");
-              if (result?.reservation) setReservations(prev => prev.map(r => r.id === newRdv.id ? { ...r, ...result.reservation } : r));
-            } catch (error) { console.error("Auto-accept error:", error); }
-          }
+          await confirmPendingReservations([newRdv]);
         } else if (payload.eventType === "UPDATE") {
           setReservations(prev => prev.map(r => r.id === payload.new.id ? { ...r, ...payload.new } : r));
         } else if (payload.eventType === "DELETE") {
@@ -1970,15 +1993,7 @@ export default function GestionAgenda() {
         if (!data) return;
         setReservations(data);
         // Auto-accept via polling si activé
-        if (autoAcceptRef.current) {
-          const pending = data.filter(r => r.status === "en_attente");
-          for (const rdv of pending) {
-            try {
-              const result = await transitionReservationOnce(rdv, "confirme");
-              if (result?.reservation) setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, ...result.reservation } : r));
-            } catch (error) { console.error("Auto-accept poll error:", error); }
-          }
-        }
+        await confirmPendingReservations(data);
       } catch (e) { console.error("Poll error:", e); }
     }, 15000);
     // Listen for pro-profile-updated events (from ProfilPro page)
@@ -1997,13 +2012,7 @@ export default function GestionAgenda() {
 
     // Si on active l'auto-accept, confirmer toutes les réservations en_attente
     if (next) {
-      const pending = reservations.filter(r => r.status === "en_attente");
-      for (const rdv of pending) {
-        try {
-          const result = await transitionReservationOnce(rdv, "confirme");
-          if (result?.reservation) setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, ...result.reservation } : r));
-        } catch (error) { console.error("Auto-accept bulk confirm error:", error); }
-      }
+      await confirmPendingReservations(reservations);
     }
   };
 
