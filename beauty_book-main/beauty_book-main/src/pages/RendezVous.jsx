@@ -407,15 +407,18 @@ export default function RendezVous() {
         const enriched = resData.map(r => ({ ...r, review_done: reviewedIds.has(r.id) || !!r.review_done }));
         setReservations(enriched);
         mergePageCache(cacheKey, { reservations: enriched });
-        // Ne jamais afficher la modal de confirmation sur simple chargement de page.
-        // Elle s'affiche une seule fois, juste après la confirmation par le professionnel en direct.
+        // If the client was away when the professional confirmed the booking,
+        // show the same confirmation dialog once on the next visit.
+        let confirmationToShow = null;
         try {
           const seenSet = new Set(JSON.parse(localStorage.getItem("bb_calendars_seen") || "[]"));
-          enriched.forEach(r => {
-            if (r.status === "confirme") seenSet.add(r.id);
-          });
-          localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenSet]));
-        } catch {}
+          confirmationToShow = enriched.find(r => r.status === "confirme" && !seenSet.has(r.id)) || null;
+          if (confirmationToShow) {
+            seenSet.add(confirmationToShow.id);
+            localStorage.setItem("bb_calendars_seen", JSON.stringify([...seenSet]));
+          }
+        } catch { confirmationToShow = enriched.find(r => r.status === "confirme") || null; }
+        if (confirmationToShow) setTimeout(() => setCalendarSuggestion(confirmationToShow), 300);
         // Auto-open pourboire for termine reservations not yet reviewed
         const unreviewedTermine = enriched.find(r => r.status === "termine" && !reviewedIds.has(r.id));
         if (unreviewedTermine) {

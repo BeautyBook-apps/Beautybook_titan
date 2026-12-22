@@ -27,6 +27,10 @@ test('booking service persists authoritative prices, prevents overlaps and valid
   await assert.rejects(booking.updateBooking(users.client,first.id,{status:'confirme'}),{code:'PROFESSIONAL_ONLY'});
   await assert.rejects(booking.updateBooking(users.other,first.id,{status:'annule'}),{code:'BOOKING_FORBIDDEN'});
   await booking.updateBooking(users.professional,first.id,{status:'confirme'});
+  const repeatedConfirmation=await booking.updateBooking(users.professional,first.id,{status:'confirme'});
+  assert.equal(repeatedConfirmation.id,first.id);
+  assert.equal(repeatedConfirmation.status,'confirme');
+  await assert.rejects(booking.updateBooking(users.other,first.id,{status:'confirme'}),{code:'PROFESSIONAL_ONLY'});
   await assert.rejects(booking.updateBooking(users.professional,first.id,{payment_status:'paye'}),{code:'PAYMENT_SERVER_ONLY'});
   await booking.updateBooking(users.admin,first.id,{status:'termine'},{admin:true,requestId:'fixture-admin'});
   assert.equal((await db.query('SELECT count(*)::int AS n FROM bb_audit_log')).rows[0].n,1);

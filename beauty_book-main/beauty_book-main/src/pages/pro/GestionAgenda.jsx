@@ -66,6 +66,97 @@ function SourceBadge({ source, className = "" }) {
   );
 }
 
+// A reservation can arrive through realtime and the polling fallback at the
+// same time. Keep one transition in flight per reservation and only accept a
+// row that is still pending in the database.
+const reservationTransitionsInFlight = new Set();
+
+async function persistReservationStatus(rdv, status) {
+  if (!rdv?.id) throw new Error("Réservation introuvable.");
+  if (rdv.status === status) return { reservation: rdv, changed: false, source: "noop" };
+
+  let directError = null;
+  try {
+    const { data, error } = await supabase
+      .from("Reservation")
+      .update({ status })
+      .eq("id", rdv.id)
+      .eq("status", rdv.status)
+      .select("*")
+      .maybeSingle();
+    if (!error && data) return { reservation: data, changed: true, source: "supabase" };
+    directError = error;
+  } catch (error) {
+    directError = error;
+  }
+
+  // The backend is the fallback when the client RLS policy or a stale mobile
+  // session prevents the direct update. Its transaction is also idempotent.
+  try {
+    const result = await apiClient.put(`/api/reservations/${rdv.id}`, { status });
+    const reservation = result?.reservation;
+    if (reservation?.status === status) {
+      return { reservation, changed: result?.changed !== false && rdv.status !== status, source: "backend" };
+    }
+  } catch (error) {
+    directError = error;
+  }
+  throw directError || new Error("La réservation n’a pas pu être mise à jour.");
+}
+
+async function notifyAndEmailReservation(reservation, status, { notifyClient = true } = {}) {
+  if (!reservation?.client_email || !["confirme", "annule"].includes(status)) return;
+  const serviceName = reservation.service_name || reservation.service || "votre rendez-vous";
+  const date = reservation.date || "";
+  const time = getReservationTime(reservation);
+  const proName = reservation.pro_name || reservation.salon_name || reservation.pro_email || "votre professionnel";
+
+  if (notifyClient) {
+    try {
+      const notify = status === "confirme" ? notifyReservationConfirmed : notifyReservationCancelled;
+      await notify({ clientEmail: reservation.client_email, serviceName, date, time, proName });
+    } catch (error) {
+      console.error("Reservation notification error:", error);
+    }
+  }
+
+  try {
+    const qrCodeUrl = status === "confirme" ? await ensureReservationQr(reservation) : "";
+    await sendReservationEmail(status === "confirme" ? "confirmed" : "cancelled", {
+      to: reservation.client_email,
+      clientName: reservation.client_name,
+      serviceName,
+      date,
+      time,
+      proName,
+      salonName: reservation.salon_name,
+      salonAddress: reservation.salon_address,
+      price: reservation.total_price ?? reservation.service_price,
+      bookingCode: reservation.booking_code,
+      clientCode: reservation.crg_code,
+      qrCodeUrl,
+    });
+  } catch (error) {
+    // Email delivery must not roll back an already persisted confirmation.
+    console.error("Reservation email error:", error);
+  }
+}
+
+async function transitionReservationOnce(rdv, status) {
+  if (!rdv?.id || !["en_attente", "confirme"].includes(rdv.status)) return { reservation: rdv, changed: false, skipped: true };
+  if (reservationTransitionsInFlight.has(rdv.id)) return { reservation: rdv, changed: false, skipped: true };
+  reservationTransitionsInFlight.add(rdv.id);
+  try {
+    const result = await persistReservationStatus(rdv, status);
+    if (result.changed) {
+      await notifyAndEmailReservation(result.reservation, status, { notifyClient: result.source !== "backend" });
+    }
+    return result;
+  } finally {
+    reservationTransitionsInFlight.delete(rdv.id);
+  }
+}
+
 // ── RDV Detail Modal ──────────────────────────────────────────────────────────
 function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
   const navigate = useNavigate();
@@ -151,69 +242,38 @@ function RdvDetailModal({ rdv, onClose, onUpdateStatus, proEmail }) {
 
   const handleStatus = async (status, skipClose = false) => {
     setLoading(true);
-    if (status === "termine") {
-      const result = await apiClient.callFunction("completeReservation", { reservation_id: rdv.id }).catch(() => null);
-      if (!result || result.data?.fallback || result.data?.success === false) {
-        await supabase.from("Reservation").update({ status }).eq("id", rdv.id);
-        // Fallback Vercel: crédit fidelite direct via Supabase
-        await creditClientFidelite("reservation", `Prestation : ${rdv.service_name || "Service beauté"}`, rdv.client_email);
-        await creditProFidelite("pro_reservation", `Réservation terminée : ${rdv.service_name || "Service beauté"}`, rdv.pro_email);
-      }
-    } else {
-      await supabase.from("Reservation").update({ status }).eq("id", rdv.id);
-    }
-
-    // Envoyer notification + email au client
+    let updatedReservation = rdv;
+    let changed = true;
+    let updateSource = "supabase";
+    let succeeded = false;
     try {
-      const serviceName = rdv.service_name || rdv.service || "votre rendez-vous";
-      const date = rdv.date || "";
-      const time = getReservationTime(rdv);
-      const proDisplayName = rdv.pro_name || rdv.salon_name || proEmail;
-      if (status === "confirme") {
-        await notifyReservationConfirmed({
-          clientEmail: rdv.client_email,
-          serviceName, date, time,
-          proName: proDisplayName,
-        });
-        // Email de confirmation RÉEL (Edge Function + Resend) avec QR code.
-        // Le QR est généré à la volée s'il n'existe pas encore (ex : RDV
-        // créé par téléphone via l'agent vocal IA).
-        try {
-          const qrCodeUrl = await ensureReservationQr(rdv);
-          await sendReservationEmail("confirmed", {
-            to: rdv.client_email,
-            clientName: rdv.client_name,
-            serviceName, date, time,
-            proName: proDisplayName,
-            salonName: rdv.salon_name,
-            salonAddress: rdv.salon_address,
-            price: rdv.total_price ?? rdv.service_price,
-            bookingCode: rdv.booking_code,
-            clientCode: rdv.crg_code,
-            qrCodeUrl,
-          });
-        } catch (e) { console.error("Email confirmation error:", e); }
-      } else if (status === "annule") {
-        await notifyReservationCancelled({
-          clientEmail: rdv.client_email, serviceName, date,
-          proName: proDisplayName,
-        });
-        // Email d'annulation RÉEL
-        try {
-          await sendReservationEmail("cancelled", {
-            to: rdv.client_email,
-            clientName: rdv.client_name,
-            serviceName, date,
-            proName: proDisplayName,
-            salonName: rdv.salon_name,
-          });
-        } catch (e) { console.error("Email cancellation error:", e); }
+      if (status === "termine") {
+        const result = await apiClient.callFunction("completeReservation", { reservation_id: rdv.id }).catch(() => null);
+        if (!result || result.data?.fallback || result.data?.success === false) {
+          await supabase.from("Reservation").update({ status }).eq("id", rdv.id);
+          // Fallback Vercel: crédit fidelite direct via Supabase
+          await creditClientFidelite("reservation", `Prestation : ${rdv.service_name || "Service beauté"}`, rdv.client_email);
+          await creditProFidelite("pro_reservation", `Réservation terminée : ${rdv.service_name || "Service beauté"}`, rdv.pro_email);
+        }
+        succeeded = true;
+      } else {
+        const result = await persistReservationStatus(rdv, status);
+        updatedReservation = result.reservation || rdv;
+        changed = result.changed;
+        updateSource = result.source;
+        succeeded = true;
       }
-    } catch (e) {
-      console.error("Notification error:", e);
+
+      if (changed && ["confirme", "annule"].includes(status)) {
+        await notifyAndEmailReservation(updatedReservation, status, { notifyClient: updateSource !== "backend" });
+      }
+    } catch (error) {
+      console.error("Reservation status update error:", error);
+      setLoading(false);
+      return;
     }
 
-    onUpdateStatus(rdv.id, status);
+    if (succeeded) onUpdateStatus(rdv.id, updatedReservation?.status || status);
     setLoading(false);
     if (!skipClose) onClose();
   };
@@ -1284,33 +1344,16 @@ function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, aut
 
   const handleAction = async (id, status) => {
     setUpdating(id);
-    await supabase.from("Reservation").update({ status }).eq("id", id);
-    setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r));
-
-    // Envoyer notification au client
     try {
       const rdv = reservations.find(r => r.id === id);
-      if (rdv) {
-        const serviceName = rdv.service_name || rdv.service || "votre rendez-vous";
-        const date = rdv.date || "";
-        const proDisplayName = rdv.pro_name || rdv.salon_name || proEmail;
-        if (status === "confirme") {
-          await notifyReservationConfirmed({
-            clientEmail: rdv.client_email, serviceName, date,
-            time: getReservationTime(rdv), proName: proDisplayName,
-          });
-        } else if (status === "annule") {
-          await notifyReservationCancelled({
-            clientEmail: rdv.client_email, serviceName, date,
-            proName: proDisplayName,
-          });
-        }
+      const result = await transitionReservationOnce(rdv, status);
+      if (result?.reservation) {
+        setReservations(prev => prev.map(r => r.id === id ? { ...r, ...result.reservation } : r));
       }
-    } catch (e) {
-      console.error("Notification error:", e);
+    } catch (error) {
+      console.error("Reservation status update error:", error);
     }
-
-    setUpdating(null);
+    finally { setUpdating(null); }
   };
 
   return (
@@ -1908,18 +1951,9 @@ export default function GestionAgenda() {
           // Auto-accept: lit depuis ref (toujours à jour, pas de stale closure)
           if (autoAcceptRef.current && newRdv.status === "en_attente") {
             try {
-              await supabase.from("Reservation").update({ status: "confirme" }).eq("id", newRdv.id);
-              setReservations(prev => prev.map(r => r.id === newRdv.id ? { ...r, status: "confirme" } : r));
-              try {
-                await notifyReservationConfirmed({
-                  clientEmail: newRdv.client_email,
-                  serviceName: newRdv.service_name || "Rendez-vous",
-                  date: newRdv.date || "",
-                  time: getReservationTime(newRdv),
-                  proName: newRdv.salon_name || newRdv.pro_name || proEmail,
-                });
-              } catch (e) { console.error("Auto-accept notification error:", e); }
-            } catch (e) { console.error("Auto-accept error:", e); }
+              const result = await transitionReservationOnce(newRdv, "confirme");
+              if (result?.reservation) setReservations(prev => prev.map(r => r.id === newRdv.id ? { ...r, ...result.reservation } : r));
+            } catch (error) { console.error("Auto-accept error:", error); }
           }
         } else if (payload.eventType === "UPDATE") {
           setReservations(prev => prev.map(r => r.id === payload.new.id ? { ...r, ...payload.new } : r));
@@ -1940,18 +1974,9 @@ export default function GestionAgenda() {
           const pending = data.filter(r => r.status === "en_attente");
           for (const rdv of pending) {
             try {
-              await supabase.from("Reservation").update({ status: "confirme" }).eq("id", rdv.id);
-              setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, status: "confirme" } : r));
-              try {
-                await notifyReservationConfirmed({
-                  clientEmail: rdv.client_email,
-                  serviceName: rdv.service_name || "Rendez-vous",
-                  date: rdv.date || "",
-                  time: getReservationTime(rdv),
-                  proName: rdv.salon_name || rdv.pro_name || proEmail,
-                });
-              } catch (e) { console.error("Auto-accept poll notify error:", e); }
-            } catch (e) { console.error("Auto-accept poll error:", e); }
+              const result = await transitionReservationOnce(rdv, "confirme");
+              if (result?.reservation) setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, ...result.reservation } : r));
+            } catch (error) { console.error("Auto-accept poll error:", error); }
           }
         }
       } catch (e) { console.error("Poll error:", e); }
@@ -1975,18 +2000,9 @@ export default function GestionAgenda() {
       const pending = reservations.filter(r => r.status === "en_attente");
       for (const rdv of pending) {
         try {
-          await supabase.from("Reservation").update({ status: "confirme" }).eq("id", rdv.id);
-          setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, status: "confirme" } : r));
-          try {
-            await notifyReservationConfirmed({
-              clientEmail: rdv.client_email,
-              serviceName: rdv.service_name || "Rendez-vous",
-              date: rdv.date || "",
-              time: getReservationTime(rdv),
-              proName: rdv.salon_name || rdv.pro_name || proEmail,
-            });
-          } catch (e) { console.error("Auto-accept notify error:", e); }
-        } catch (e) { console.error("Auto-accept bulk confirm error:", e); }
+          const result = await transitionReservationOnce(rdv, "confirme");
+          if (result?.reservation) setReservations(prev => prev.map(r => r.id === rdv.id ? { ...r, ...result.reservation } : r));
+        } catch (error) { console.error("Auto-accept bulk confirm error:", error); }
       }
     }
   };

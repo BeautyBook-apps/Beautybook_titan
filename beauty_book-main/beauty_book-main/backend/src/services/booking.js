@@ -87,6 +87,15 @@ async function updateBooking(user, id, payload, {admin=false,requestId}={}) {
     const { rows } = await client.query('SELECT * FROM public."Reservation" WHERE id::text = $1 FOR UPDATE', [id]);
     const booking = rows[0];
     assert(booking, 404, 'BOOKING_NOT_FOUND', 'Rendez-vous introuvable.');
+    // A duplicated realtime/polling request is a successful no-op. Returning
+    // the current row keeps confirmation idempotent and avoids replaying the
+    // transition or creating another notification event.
+    if (booking.status === payload.status && payload.status === 'confirme') {
+      assert(admin || (user?.email && booking.pro_email === user.email), 403, 'PROFESSIONAL_ONLY', 'Seul le professionnel peut confirmer ce rendez-vous.');
+      const unchanged = { ...booking };
+      Object.defineProperty(unchanged, '__statusChanged', { value: false, enumerable: false });
+      return unchanged;
+    }
     assertTransition(booking, user, payload.status,admin);
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`booking:${booking.pro_email}:${typeof booking.date === 'string' ? booking.date.slice(0, 10) : booking.date.toISOString().slice(0, 10)}`]);
     const { rows: updated } = await client.query('UPDATE public."Reservation" SET status = $1, updated_at = now(), completed_at = CASE WHEN $1 = \'termine\' THEN now()::text ELSE completed_at END WHERE id = $2 RETURNING *', [payload.status, booking.id]);

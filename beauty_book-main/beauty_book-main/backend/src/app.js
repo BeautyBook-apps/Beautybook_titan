@@ -117,7 +117,7 @@ export function createApp() {
   app.get('/api/admin/stats',requirePermission('operations:read'),asyncRoute(async(req,res)=>res.json(await adminStats())));
   app.get('/api/admin/ai-credits',requirePermission('configuration:read'),asyncRoute(async(req,res)=>res.json(await aiCredits.adminOverview())));
   app.put('/api/admin/ai-credits',requirePermission('configuration:write'),asyncRoute(async(req,res)=>res.json(await aiCredits.updateAdminConfig(req.user.id,req.body,req.requestId))));
-  app.put('/api/admin/reservations/:id',requirePermission('bookings:write'),asyncRoute(async(req,res)=>res.json({reservation:await updateBooking(req.user,req.params.id,req.body,{admin:true,requestId:req.requestId})})));
+  app.put('/api/admin/reservations/:id',requirePermission('bookings:write'),asyncRoute(async(req,res)=>{const reservation=await updateBooking(req.user,req.params.id,req.body,{admin:true,requestId:req.requestId});res.json({reservation,changed:reservation.__statusChanged!==false});}));
   app.get('/api/admin/memberships',requirePermission('access:write'),asyncRoute(async(req,res)=>res.json({memberships:(await db.query('SELECT user_id,role,active,permissions FROM public.bb_admin_memberships')).rows})));
   app.put('/api/admin/memberships/:id',requirePermission('access:write'),asyncRoute(async(req,res)=>res.json({membership:await updateMembership(req.user,req.params.id,req.body,req.requestId)})));
   app.post('/api/admin/professionals/:id/review',requirePermission('professionals:write'),asyncRoute(async(req,res)=>res.json({application:await approveProfessional(req.user,req.params.id,req.body,req.requestId)})));
@@ -159,7 +159,7 @@ export function createApp() {
 
   app.post('/api/reservations/availability',asyncRoute(async(req,res)=>res.json(await getAvailability(req.body))));
   app.post('/api/reservations',asyncRoute(async(req,res)=>res.status(201).json({success:true,reservation:await createBooking(req.user,req.body,{channel:'app',idempotencyKey:req.headers['idempotency-key']})})));
-  app.put('/api/reservations/:id',asyncRoute(async(req,res)=>res.json({success:true,reservation:await updateBooking(req.user,req.params.id,req.body)})));
+  app.put('/api/reservations/:id',asyncRoute(async(req,res)=>{const reservation=await updateBooking(req.user,req.params.id,req.body);res.json({success:true,reservation,changed:reservation.__statusChanged!==false});}));
   app.post('/api/reservations/complete',asyncRoute(async(req,res)=>res.json({success:true,reservation:await updateBooking(req.user,req.body.reservation_id,{status:'termine'})})));
   app.post('/api/reservations/list',asyncRoute(async(req,res)=>{
     const {rows}=await db.query('SELECT * FROM public."Reservation" WHERE client_id=$1 OR client_email=$2 OR pro_email=$2 ORDER BY date DESC LIMIT 200',[req.user.id,req.user.email]);
