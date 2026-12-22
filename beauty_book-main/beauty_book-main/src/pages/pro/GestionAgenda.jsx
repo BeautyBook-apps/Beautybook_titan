@@ -69,7 +69,7 @@ function SourceBadge({ source, className = "" }) {
 // A reservation can arrive through realtime and the polling fallback at the
 // same time. Keep one transition in flight per reservation and only accept a
 // row that is still pending in the database.
-const reservationTransitionsInFlight = new Set();
+const reservationTransitionsInFlight = new Map();
 
 async function persistReservationStatus(rdv, status) {
   if (!rdv?.id) throw new Error("Réservation introuvable.");
@@ -144,16 +144,21 @@ async function notifyAndEmailReservation(reservation, status, { notifyClient = t
 
 async function transitionReservationOnce(rdv, status) {
   if (!rdv?.id || !["en_attente", "confirme"].includes(rdv.status)) return { reservation: rdv, changed: false, skipped: true };
-  if (reservationTransitionsInFlight.has(rdv.id)) return { reservation: rdv, changed: false, skipped: true };
-  reservationTransitionsInFlight.add(rdv.id);
-  try {
+  const existingTransition = reservationTransitionsInFlight.get(rdv.id);
+  if (existingTransition) return existingTransition;
+
+  const transition = (async () => {
     const result = await persistReservationStatus(rdv, status);
     if (result.changed) {
       await notifyAndEmailReservation(result.reservation, status, { notifyClient: result.source !== "backend" });
     }
     return result;
+  })();
+  reservationTransitionsInFlight.set(rdv.id, transition);
+  try {
+    return await transition;
   } finally {
-    reservationTransitionsInFlight.delete(rdv.id);
+    if (reservationTransitionsInFlight.get(rdv.id) === transition) reservationTransitionsInFlight.delete(rdv.id);
   }
 }
 
@@ -1274,6 +1279,8 @@ function PlanningTab({ proEmail, reservations, onSelectRdv }) {
 function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, autoAccept, toggleAutoAccept }) {
   const [search, setSearch] = useState("");
   const [updating, setUpdating] = useState(null);
+  const [actionNotice, setActionNotice] = useState("");
+  const [actionError, setActionError] = useState("");
   const [filterStatus, setFilterStatus] = useState("en_attente");
   const [filterSource, setFilterSource] = useState("all");
   // Même clé de cache que la page parente (par pro) : affichage direct, refresh en arrière-plan.
@@ -1344,14 +1351,21 @@ function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, aut
 
   const handleAction = async (id, status) => {
     setUpdating(id);
+    setActionNotice("");
+    setActionError("");
     try {
       const rdv = reservations.find(r => r.id === id);
+      if (!rdv) throw new Error("Cette réservation n'est plus disponible.");
       const result = await transitionReservationOnce(rdv, status);
       if (result?.reservation) {
         setReservations(prev => prev.map(r => r.id === id ? { ...r, ...result.reservation } : r));
       }
+      if (result?.reservation?.status === status) {
+        setActionNotice(status === "confirme" ? "Réservation acceptée et confirmée." : "Réservation refusée.");
+      }
     } catch (error) {
       console.error("Reservation status update error:", error);
+      setActionError(error?.message || "La réservation n’a pas pu être mise à jour.");
     }
     finally { setUpdating(null); }
   };
@@ -1367,6 +1381,17 @@ function DemandesTab({ proEmail, reservations, setReservations, onSelectRdv, aut
           className="flex-1 bg-transparent text-[13px] text-gray-700 outline-none font-medium placeholder:text-gray-400"
         />
       </div>
+
+      {actionNotice && (
+        <div className="rounded-2xl border border-green-100 bg-green-50 px-4 py-3 text-center text-[12px] font-bold text-green-700">
+          {actionNotice}
+        </div>
+      )}
+      {actionError && (
+        <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-center text-[12px] font-bold text-red-600">
+          {actionError}
+        </div>
+      )}
 
       {/* Filter chips — status + source on same line */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
