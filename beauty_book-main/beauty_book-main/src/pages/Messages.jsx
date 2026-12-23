@@ -251,6 +251,16 @@ function sameChatMessage(a, b) {
     && a?.created_at === b?.created_at;
 }
 
+function pendingMessagesFromCache(key, serverMessages) {
+  const cached = readPageCache(key)?.messages;
+  if (!Array.isArray(cached)) return [];
+  return cached.filter(message => {
+    if (!String(message?.id || '').startsWith('tmp_')) return false;
+    if (!message.__pending && !message.__sendError && !message.__awaitingSync) return false;
+    return !serverMessages.some(serverMessage => sameChatMessage(serverMessage, message));
+  });
+}
+
 // ── ChatView ──────────────────────────────────────────────────────────────────
 function ChatView({ conversation, currentUser, onBack, onStartCall }) {
   const navigate = useNavigate();
@@ -345,16 +355,22 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         }
       }
       const filtered = Object.values(allById).sort((a, b) => new Date(a.created_at || a.created_date) - new Date(b.created_at || b.created_date));
-      msgIdsRef.current = new Set(filtered.map(m => m.id));
-      setMessages(filtered);
       // Persister en cache (clé de CETTE conversation : le composant peut
       // changer de conversation sans se démonter)
       const k = currentUser?.email && conversation?.conversation_id
         ? `messages_${currentUser.email}_${conversation.conversation_id}`
         : null;
-      mergePageCache(k, { messages: filtered });
+      // Ne pas effacer un message optimiste pendant qu'un insert ou son
+      // fallback backend termine. Les lignes temporaires sont retirées dès
+      // qu'un message serveur équivalent est récupéré.
+      const pending = pendingMessagesFromCache(k, filtered);
+      const visibleMessages = [...filtered, ...pending]
+        .sort((a, b) => new Date(a.created_at || a.created_date) - new Date(b.created_at || b.created_date));
+      msgIdsRef.current = new Set(visibleMessages.map(m => m.id));
+      setMessages(visibleMessages);
+      mergePageCache(k, { messages: visibleMessages });
       // Mark as read — await all updates so the sender receives the blue ticks.
-      await markMessagesAsRead(filtered);
+      await markMessagesAsRead(visibleMessages);
     } catch (e) { console.error("[Chat] loadMessages:", e); }
     setLoading(false);
   }, [conversation.other_email, conversation.conversation_id, currentUser.email, markMessagesAsRead]);
@@ -538,17 +554,61 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
 
     // Optimistic insert
     const tempId = `tmp_${Date.now()}`;
+    const optimisticMessage = { ...payload, id: tempId, __pending: true, __sendError: false };
     msgIdsRef.current.add(tempId);
-    setMessages(prev => [...prev, { ...payload, id: tempId }]);
+    setMessages(prev => [...prev, optimisticMessage]);
+    const cachedBeforeSend = readPageCache(chatCacheKey)?.messages || [];
+    mergePageCache(chatCacheKey, {
+      messages: [...cachedBeforeSend.filter(message => !sameChatMessage(message, optimisticMessage)), optimisticMessage],
+    });
 
-    const { data, error } = await supabase.from("MessageChat").insert(databasePayload).select().maybeSingle();
+    // Do not chain `.select()` here: an old RLS policy can allow INSERT but
+    // deny the representation SELECT, which used to make the UI delete a
+    // message that was actually sent. The backend fallback also uses the
+    // service role when the direct client insert is refused.
+    let data = null;
+    let error = (await supabase.from("MessageChat").insert(databasePayload)).error;
     if (error) {
-      console.error("Send error:", error);
-      msgIdsRef.current.delete(tempId);
-      setMessages(prev => prev.filter(m => m.id !== tempId));
+      console.error("Direct message insert error:", error);
+      try {
+        const fallback = await apiClient.post("/communication/messages/send", {
+          receiver_email: conversation.other_email,
+          conversation_id: convId,
+          content: payload.content,
+          type: payload.type,
+          media_url: fileUrl || "",
+        });
+        data = fallback?.message || null;
+        error = null;
+      } catch (fallbackError) {
+        console.error("Backend message insert error:", fallbackError);
+      }
+    }
+
+    if (error) {
+      // Keep the message visible and in the conversation cache. It can be
+      // retried later instead of disappearing without explanation.
+      const failedMessage = { ...optimisticMessage, __pending: false, __sendError: true };
+      setMessages(prev => prev.map(message => message.id === tempId ? failedMessage : message));
+      mergePageCache(chatCacheKey, {
+        messages: (readPageCache(chatCacheKey)?.messages || []).map(message => message.id === tempId ? failedMessage : message),
+      });
     } else if (data) {
+      const storedMessage = { ...optimisticMessage, ...normalizeChatMessage(data), type: optimisticMessage.type, __pending: false, __sendError: false };
+      msgIdsRef.current.delete(tempId);
       msgIdsRef.current.add(data.id);
-      setMessages(prev => prev.map(m => m.id === tempId ? { ...m, ...normalizeChatMessage(data), type: m.type } : m));
+      setMessages(prev => prev.map(message => message.id === tempId ? storedMessage : message));
+      mergePageCache(chatCacheKey, {
+        messages: (readPageCache(chatCacheKey)?.messages || []).map(message => message.id === tempId ? storedMessage : message),
+      });
+    } else {
+      // The insert succeeded but returned no representation. Consider it
+      // durable; the next reload will replace the temporary id from the DB.
+      const storedLocally = { ...optimisticMessage, __pending: false, __sendError: false, __awaitingSync: true };
+      setMessages(prev => prev.map(message => message.id === tempId ? storedLocally : message));
+      mergePageCache(chatCacheKey, {
+        messages: (readPageCache(chatCacheKey)?.messages || []).map(message => message.id === tempId ? storedLocally : message),
+      });
     }
     setSending(false);
 
@@ -749,7 +809,9 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
                     </div>
                   )}
                   <div className={`flex items-center gap-1 mt-0.5 px-1 ${isMe ? "flex-row-reverse" : ""}`}>
-                    <span className="text-[9px] text-gray-400">{timeAgo(m.created_at || m.created_date)}</span>
+                    <span className={`text-[9px] ${m.__sendError ? "text-red-400" : "text-gray-400"}`}>
+                      {m.__sendError ? "Échec — à renvoyer" : m.__pending ? "Envoi…" : timeAgo(m.created_at || m.created_date)}
+                    </span>
                     {isMe && (
                       <span className={`text-[11px] font-bold ${isMessageRead(m) ? "text-blue-500" : "text-gray-400"}`} aria-label={isMessageRead(m) ? "Message lu" : "Message envoyé"}>
                         {isMessageRead(m) ? "✓✓" : "✓"}

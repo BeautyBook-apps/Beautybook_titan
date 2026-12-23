@@ -548,6 +548,50 @@ export async function serverlessApiHandler(req, res) {
 
     const user = await authenticate(req);
 
+    // Message fallback for deployments where the browser's direct INSERT is
+    // refused by an old RLS policy. Keep the payload on the legacy schema and
+    // return the stored row so the sender can replace its temporary bubble.
+    if (req.method === 'POST' && path === '/api/communication/messages/send') {
+      const payload = jsonBody(req);
+      const receiverEmail = String(payload?.receiver_email || '').trim().toLowerCase();
+      const content = String(payload?.content || '').trim();
+      assert(receiverEmail && content, 400, 'INVALID_MESSAGE', 'Le destinataire et le contenu du message sont requis.');
+      const conversationId = String(payload?.conversation_id || [String(user.email).toLowerCase(), receiverEmail].sort().join('_'));
+      const createdAt = new Date().toISOString();
+      const baseMessage = {
+        conversation_id: conversationId,
+        sender_email: String(user.email || '').toLowerCase(),
+        receiver_email: receiverEmail,
+        content,
+        read: false,
+        is_read: false,
+        created_at: createdAt,
+      };
+      const candidates = [
+        { ...baseMessage, file_url: String(payload?.media_url || '') },
+        { ...baseMessage },
+        { conversation_id: conversationId, sender_email: baseMessage.sender_email, receiver_email: receiverEmail, content, read: false, created_at: createdAt },
+      ];
+      let stored = null;
+      let lastError = null;
+      for (const candidate of candidates) {
+        try {
+          const rows = await supabaseRest('MessageChat', {
+            method: 'POST',
+            prefer: 'return=representation',
+            body: candidate,
+          });
+          stored = rows?.[0] || null;
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (lastError) throw lastError;
+      return res.status(200).json({ success: true, message: stored, conversation_id: conversationId });
+    }
+
     // Read receipts use the service role so they also work when the deployed
     // MessageChat table still has its legacy owner-only update policy.
     if (req.method === 'POST' && path === '/api/communication/messages/mark-read') {
