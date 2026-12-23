@@ -557,7 +557,10 @@ export async function serverlessApiHandler(req, res) {
       const content = String(payload?.content || '').trim();
       assert(receiverEmail && content, 400, 'INVALID_MESSAGE', 'Le destinataire et le contenu du message sont requis.');
       const conversationId = String(payload?.conversation_id || [String(user.email).toLowerCase(), receiverEmail].sort().join('_'));
-      const createdAt = new Date().toISOString();
+      const requestedCreatedAt = payload?.created_at ? new Date(payload.created_at) : null;
+      const createdAt = requestedCreatedAt && !Number.isNaN(requestedCreatedAt.getTime())
+        ? requestedCreatedAt.toISOString()
+        : new Date().toISOString();
       const baseMessage = {
         conversation_id: conversationId,
         sender_email: String(user.email || '').toLowerCase(),

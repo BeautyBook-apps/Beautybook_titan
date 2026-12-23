@@ -2,7 +2,7 @@ import BeautyImage from '@/components/ui/BeautyImage';
 import { grokChat } from '@/lib/grok';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ArrowLeft, Send, Search, MessageSquare, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Image, Users, Mic, Square, AudioLines, Plus, Smile } from "lucide-react";
+import { ArrowLeft, Send, Search, MessageSquare, MessageCircle, MessageSquareText, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Users, Mic, Square, AudioLines, Paperclip, SmilePlus, CheckCheck, ShieldCheck, Inbox, CircleAlert } from "lucide-react";
 import { entities, uploadFile } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { useAuth } from "@/lib/AuthContext";
@@ -85,11 +85,11 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
     return (
       <div className="space-y-3 px-4 pt-4">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 animate-pulse">
-            <div className="w-12 h-12 bg-gray-100 rounded-full shrink-0" />
+          <div key={i} className="flex items-center gap-3 rounded-[22px] border border-slate-100 bg-white px-4 py-4 animate-pulse">
+            <div className="w-12 h-12 bg-orange-50 rounded-2xl shrink-0" />
             <div className="flex-1 space-y-2">
-              <div className="h-4 bg-gray-100 rounded-full w-1/2" />
-              <div className="h-3 bg-gray-100 rounded-full w-3/4" />
+              <div className="h-3.5 bg-slate-100 rounded-full w-1/2" />
+              <div className="h-3 bg-slate-100 rounded-full w-3/4" />
             </div>
           </div>
         ))}
@@ -99,21 +99,23 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
 
   if (conversations.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-3">
-        <MessageSquare className="w-12 h-12 text-gray-200" />
-        <p className="text-[14px] font-bold text-gray-400">Aucun message</p>
-        <p className="text-[12px] text-gray-300 font-medium text-center px-8">Commencez une conversation avec un professionnel</p>
+      <div className="mx-4 mt-4 flex flex-col items-center justify-center rounded-[28px] border border-dashed border-orange-200 bg-white px-6 py-16 gap-3 text-center">
+        <div className="w-16 h-16 rounded-3xl bg-orange-50 flex items-center justify-center">
+          <Inbox className="w-8 h-8 text-primary" />
+        </div>
+        <p className="text-[15px] font-black text-slate-800">Votre boîte est calme</p>
+        <p className="text-[12px] text-slate-400 font-medium max-w-[230px]">Commencez une conversation avec un professionnel ou un client.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2 px-3 py-3">
+    <div className="space-y-3 px-4 pb-8 pt-1">
       {conversations.map((conv) => {
         const initials = (conv.other_name || conv.other_email || "?")[0].toUpperCase();
         const isConfirming = confirmId === conv.conversation_id;
         return (
-          <div key={conv.conversation_id} className="relative overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+          <div key={conv.conversation_id} className="group relative overflow-hidden rounded-[22px] border border-slate-100 bg-white shadow-[0_10px_28px_rgba(15,23,42,0.05)] transition-all hover:border-orange-100">
             <div className="absolute right-0 top-0 bottom-0 flex items-center">
               {isConfirming ? (
                 <div className="flex h-full">
@@ -123,20 +125,20 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
                   </button>
                 </div>
               ) : (
-                <button onClick={() => setConfirmId(conv.conversation_id)} className="bg-red-50 text-red-400 w-12 h-full flex items-center justify-center border-l border-gray-100">
+               <button onClick={() => setConfirmId(conv.conversation_id)} aria-label="Supprimer la conversation" className="bg-red-50 text-red-400 w-12 h-full flex items-center justify-center border-l border-slate-100">
                   <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>
             <button
               onClick={() => { setConfirmId(null); onSelect(conv); }}
-              className={`w-full flex items-center gap-3 px-4 py-3.5 hover:bg-orange-50/40 active:bg-orange-50 transition-all text-left ${isConfirming ? "pr-44" : "pr-14"}`}
+               className={`w-full flex items-center gap-3 px-4 py-4 hover:bg-orange-50/40 active:bg-orange-50 transition-all text-left ${isConfirming ? "pr-44" : "pr-14"}`}
             >
-              <div className="relative shrink-0 w-12 h-12 rounded-2xl bg-orange-50 p-0.5">
+              <div className="relative shrink-0 w-12 h-12 rounded-2xl bg-gradient-to-br from-orange-100 to-rose-100 p-0.5">
                 {conv.other_avatar ? (
                   <BeautyImage src={conv.other_avatar} alt={conv.other_name} className="w-full h-full rounded-[14px] object-cover" />
                 ) : (
-                  <div className="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
+                    <div className="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
                     <span className="text-[16px] font-black text-primary">{initials}</span>
                   </div>
                 )}
@@ -146,17 +148,21 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <p className={`text-[14px] font-black truncate ${conv.unread > 0 ? "text-gray-900" : "text-gray-700"}`}>
                     {conv.other_name || emailToDisplayName(conv.other_email)}
                   </p>
-                  <span className="text-[10px] text-gray-400 font-medium shrink-0 ml-2">
+                  <span className="text-[10px] text-gray-400 font-medium shrink-0">
                     {conv.last_date ? timeAgo(conv.last_date) : ""}
                   </span>
                 </div>
-                <p className={`text-[12px] truncate mt-0.5 ${conv.unread > 0 ? "font-bold text-gray-700" : "font-medium text-gray-400"}`}>
-                  {conv.last_message}
-                </p>
+                <div className="mt-1 flex items-center gap-1.5 min-w-0">
+                  <MessageCircle className={`w-3.5 h-3.5 shrink-0 ${conv.unread > 0 ? "text-primary" : "text-slate-300"}`} />
+                  <p className={`text-[12px] truncate ${conv.unread > 0 ? "font-bold text-gray-700" : "font-medium text-gray-400"}`}>
+                    {conv.last_message}
+                  </p>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-300 ml-auto" />
+                </div>
               </div>
             </button>
           </div>
@@ -245,10 +251,16 @@ function normalizeChatMessage(message) {
 }
 
 function sameChatMessage(a, b) {
-  return a?.sender_email === b?.sender_email
+  const sameSenderAndContent = a?.sender_email === b?.sender_email
     && a?.receiver_email === b?.receiver_email
-    && a?.content === b?.content
-    && a?.created_at === b?.created_at;
+    && a?.content === b?.content;
+  if (!sameSenderAndContent) return false;
+  if (a?.created_at && b?.created_at && a.created_at === b.created_at) return true;
+  const localEcho = Boolean(a?.__localEcho || b?.__localEcho || String(a?.id || '').startsWith('tmp_') || String(b?.id || '').startsWith('tmp_'));
+  if (!localEcho || !a?.created_at || !b?.created_at) return false;
+  const aTime = new Date(a.created_at).getTime();
+  const bTime = new Date(b.created_at).getTime();
+  return Number.isFinite(aTime) && Number.isFinite(bTime) && Math.abs(aTime - bTime) <= 120000;
 }
 
 function pendingMessagesFromCache(key, serverMessages) {
@@ -256,9 +268,29 @@ function pendingMessagesFromCache(key, serverMessages) {
   if (!Array.isArray(cached)) return [];
   return cached.filter(message => {
     if (!String(message?.id || '').startsWith('tmp_')) return false;
-    if (!message.__pending && !message.__sendError && !message.__awaitingSync) return false;
+    if (!message.__pending && !message.__sendError && !message.__awaitingSync && !message.__localEcho) return false;
     return !serverMessages.some(serverMessage => sameChatMessage(serverMessage, message));
   });
+}
+
+function readCachedLocalMessages(email) {
+  if (!email || typeof localStorage === 'undefined') return [];
+  const prefix = `messages_${email}_`;
+  const localMessages = [];
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      const cached = readPageCache(key);
+      for (const message of cached?.messages || []) {
+        if (!message?.__pending && !message?.__sendError && !message?.__awaitingSync && !message?.__localEcho) continue;
+        if (message?.id) localMessages.push(normalizeChatMessage(message));
+      }
+    }
+  } catch {
+    return localMessages;
+  }
+  return localMessages;
 }
 
 // ── ChatView ──────────────────────────────────────────────────────────────────
@@ -554,7 +586,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
 
     // Optimistic insert
     const tempId = `tmp_${Date.now()}`;
-    const optimisticMessage = { ...payload, id: tempId, __pending: true, __sendError: false };
+    const optimisticMessage = { ...payload, id: tempId, __pending: true, __sendError: false, __localEcho: true };
     msgIdsRef.current.add(tempId);
     setMessages(prev => [...prev, optimisticMessage]);
     const cachedBeforeSend = readPageCache(chatCacheKey)?.messages || [];
@@ -577,6 +609,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
           content: payload.content,
           type: payload.type,
           media_url: fileUrl || "",
+          created_at: payload.created_at,
         });
         data = fallback?.message || null;
         error = null;
@@ -588,13 +621,13 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
     if (error) {
       // Keep the message visible and in the conversation cache. It can be
       // retried later instead of disappearing without explanation.
-      const failedMessage = { ...optimisticMessage, __pending: false, __sendError: true };
+      const failedMessage = { ...optimisticMessage, __pending: false, __sendError: true, __localEcho: true };
       setMessages(prev => prev.map(message => message.id === tempId ? failedMessage : message));
       mergePageCache(chatCacheKey, {
         messages: (readPageCache(chatCacheKey)?.messages || []).map(message => message.id === tempId ? failedMessage : message),
       });
     } else if (data) {
-      const storedMessage = { ...optimisticMessage, ...normalizeChatMessage(data), type: optimisticMessage.type, __pending: false, __sendError: false };
+      const storedMessage = { ...optimisticMessage, ...normalizeChatMessage(data), type: optimisticMessage.type, __pending: false, __sendError: false, __localEcho: true };
       msgIdsRef.current.delete(tempId);
       msgIdsRef.current.add(data.id);
       setMessages(prev => prev.map(message => message.id === tempId ? storedMessage : message));
@@ -604,7 +637,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
     } else {
       // The insert succeeded but returned no representation. Consider it
       // durable; the next reload will replace the temporary id from the DB.
-      const storedLocally = { ...optimisticMessage, __pending: false, __sendError: false, __awaitingSync: true };
+      const storedLocally = { ...optimisticMessage, __pending: false, __sendError: false, __awaitingSync: true, __localEcho: true };
       setMessages(prev => prev.map(message => message.id === tempId ? storedLocally : message));
       mergePageCache(chatCacheKey, {
         messages: (readPageCache(chatCacheKey)?.messages || []).map(message => message.id === tempId ? storedLocally : message),
@@ -719,35 +752,39 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       )}
 
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-orange-100 bg-gradient-to-r from-white via-white to-orange-50/80 shrink-0 shadow-sm">
-        <button onClick={onBack} aria-label="Retour aux conversations" className="w-9 h-9 bg-white border border-gray-200 rounded-xl flex items-center justify-center active:scale-95 transition-all shadow-sm">
-          <ArrowLeft className="w-4 h-4 text-gray-700" />
+      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 bg-white/95 backdrop-blur shrink-0 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <button onClick={onBack} aria-label="Retour aux conversations" className="w-10 h-10 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-center active:scale-95 transition-all">
+          <ArrowLeft className="w-4 h-4 text-slate-700" />
         </button>
-        {conversation.other_avatar ? (
-          <BeautyImage src={conversation.other_avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
-        ) : (
-          <div className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center">
-            <span className="text-[14px] font-black text-primary">{(conversation.other_name || "?")[0]}</span>
-          </div>
-        )}
-        <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-black text-gray-900 truncate">{conversation.other_name || emailToDisplayName(conversation.other_email)}</p>
-          {otherTyping ? (
-            <p className="text-[10px] text-primary font-bold">en train d'écrire...</p>
+        <div className="relative shrink-0">
+          {conversation.other_avatar ? (
+            <BeautyImage src={conversation.other_avatar} alt="" className="w-11 h-11 rounded-2xl object-cover" />
           ) : (
-            <p className="text-[10px] text-emerald-500 font-bold">● En ligne</p>
+            <div className="w-11 h-11 bg-gradient-to-br from-orange-100 to-rose-100 rounded-2xl flex items-center justify-center">
+              <span className="text-[15px] font-black text-primary">{(conversation.other_name || "?")[0]}</span>
+            </div>
+          )}
+          <span className="absolute -right-0.5 -bottom-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-[3px] border-white" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-[15px] font-black text-slate-900 truncate">{conversation.other_name || emailToDisplayName(conversation.other_email)}</p>
+          {otherTyping ? (
+            <p className="text-[10px] text-primary font-bold">écrit maintenant…</p>
+          ) : (
+            <p className="text-[10px] text-emerald-600 font-bold">En ligne maintenant</p>
           )}
         </div>
         {onStartCall && !isReadonly && (
           <button onClick={() => onStartCall({ targetEmail: conversation.other_email, targetName: conversation.other_name, targetAvatar: conversation.other_avatar })}
-             className="w-10 h-10 bg-orange-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200 active:scale-95">
-             <PhoneCall className="w-4 h-4 text-white" />
+             aria-label="Appeler ce contact"
+             className="w-10 h-10 bg-orange-500 rounded-2xl flex items-center justify-center shadow-lg shadow-orange-200 active:scale-95">
+             <PhoneCall className="w-[18px] h-[18px] text-white" />
           </button>
         )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-3 bg-[radial-gradient(circle_at_top_right,_rgba(249,115,22,0.08),_transparent_35%),linear-gradient(180deg,#fffaf7_0%,#f8fafc_100%)]" style={{ minHeight: 0 }}>
+      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-3 bg-[radial-gradient(circle_at_top_right,_rgba(249,115,22,0.10),_transparent_35%),linear-gradient(180deg,#fffaf7_0%,#f8fafc_100%)]" style={{ minHeight: 0 }}>
         {loading && messages.length === 0 ? (
           <div className="flex justify-center pt-20"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
         ) : messages.length === 0 ? (
@@ -804,17 +841,18 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
                       )}
                     </div>
                   ) : (
-                    <div className={`px-4 py-2.5 rounded-2xl text-[13px] font-medium leading-snug ${isMe ? "bg-primary text-white rounded-br-sm" : "bg-white text-gray-900 rounded-bl-sm shadow-sm"}`}>
+                    <div className={`px-4 py-2.5 rounded-2xl text-[13px] font-medium leading-snug shadow-sm ${isMe ? "bg-primary text-white rounded-br-sm shadow-orange-200/50" : "bg-white text-gray-900 rounded-bl-sm shadow-slate-200/70"}`}>
                       {cleanMarkdown(m.content)}
                     </div>
                   )}
                   <div className={`flex items-center gap-1 mt-0.5 px-1 ${isMe ? "flex-row-reverse" : ""}`}>
-                    <span className={`text-[9px] ${m.__sendError ? "text-red-400" : "text-gray-400"}`}>
+                    {m.__sendError && <CircleAlert className="w-3 h-3 text-red-400" />}
+                    <span className={`text-[9px] ${m.__sendError ? "text-red-500 font-bold" : "text-gray-400"}`}>
                       {m.__sendError ? "Échec — à renvoyer" : m.__pending ? "Envoi…" : timeAgo(m.created_at || m.created_date)}
                     </span>
                     {isMe && (
-                      <span className={`text-[11px] font-bold ${isMessageRead(m) ? "text-blue-500" : "text-gray-400"}`} aria-label={isMessageRead(m) ? "Message lu" : "Message envoyé"}>
-                        {isMessageRead(m) ? "✓✓" : "✓"}
+                      <span className={isMessageRead(m) ? "text-blue-500" : "text-gray-400"} aria-label={isMessageRead(m) ? "Message lu" : "Message envoyé"}>
+                        <CheckCheck className="w-3.5 h-3.5" />
                       </span>
                     )}
                   </div>
@@ -837,7 +875,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       {isReadonly ? (
         <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 shrink-0"><p className="text-center text-[12px] text-gray-400">🔒 Lecture seule</p></div>
       ) : (
-        <div className="px-3 py-3 border-t border-orange-100 bg-[#f8f5f1]/95 backdrop-blur shrink-0" style={{ paddingBottom: "calc(80px + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="px-3 pt-3 border-t border-slate-100 bg-white/95 backdrop-blur shrink-0" style={{ paddingBottom: "calc(80px + env(safe-area-inset-bottom, 0px))" }}>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { await send(f); e.target.value = ""; } }} />
           {recording ? (
             <div className="flex items-center gap-2">
@@ -850,19 +888,19 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-full bg-white px-2 py-1.5 shadow-[0_6px_24px_rgba(15,23,42,0.10)] border border-gray-100">
-              <button onClick={() => fileInputRef.current?.click()} aria-label="Ajouter une image" className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all">
-                <Plus className="w-6 h-6 text-gray-900" />
+            <div className="flex items-center gap-1.5 rounded-[24px] bg-slate-50 px-2 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.08)] border border-slate-100">
+              <button onClick={() => fileInputRef.current?.click()} aria-label="Ajouter une image" className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-white hover:text-primary active:scale-90 transition-all">
+                <Paperclip className="w-[19px] h-[19px]" />
               </button>
-              <button onClick={() => setInput(value => `${value}${value ? " " : ""}🙂`)} aria-label="Ajouter un emoji" className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all">
-                <Smile className="w-6 h-6 text-gray-900" />
+              <button onClick={() => setInput(value => `${value}${value ? " " : ""}🙂`)} aria-label="Ajouter un emoji" className="w-10 h-10 rounded-full flex items-center justify-center text-slate-500 hover:bg-white hover:text-primary active:scale-90 transition-all">
+                <SmilePlus className="w-[19px] h-[19px]" />
               </button>
               <input value={input} onChange={e => { setInput(e.target.value); if (e.target.value) sendTypingSignal(); }}
                 onKeyDown={e => e.key === "Enter" && !e.shiftKey && send()}
-                placeholder="Entrez un message" aria-label="Entrez un message" className="flex-1 min-w-0 bg-transparent text-[15px] text-gray-800 outline-none placeholder:text-gray-500" />
+                placeholder="Écrire un message…" aria-label="Écrire un message" className="flex-1 min-w-0 bg-transparent text-[14px] text-slate-800 outline-none placeholder:text-slate-400" />
               <button onClick={() => input.trim() ? send() : startRecording()} disabled={sending} aria-label={input.trim() ? "Envoyer le message" : "Enregistrer un message vocal"}
-                className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-40 ${input.trim() ? "bg-primary text-white shadow-md shadow-orange-200" : "text-gray-900"}`}>
-                {input.trim() ? <Send className="w-4 h-4" /> : <Mic className="w-5 h-5" />}
+                className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-40 ${input.trim() ? "bg-primary text-white shadow-md shadow-orange-200" : "bg-white text-slate-600"}`}>
+                {input.trim() ? <Send className="w-[17px] h-[17px]" /> : <Mic className="w-[19px] h-[19px]" />}
               </button>
             </div>
           )}
@@ -1377,7 +1415,14 @@ export default function Messages() {
       if (sentError) console.error("[Messages] sent error:", sentError);
       if (receivedError) console.error("[Messages] received error:", receivedError);
 
-      const allMessages = [...(sent || []), ...(received || [])];
+      const serverMessages = [...(sent || []), ...(received || [])].map(normalizeChatMessage);
+      const localMessages = readCachedLocalMessages(user.email);
+      const allMessages = [...serverMessages];
+      for (const localMessage of localMessages) {
+        if (!allMessages.some(serverMessage => sameChatMessage(serverMessage, localMessage))) {
+          allMessages.push(localMessage);
+        }
+      }
       console.log("[Messages] Total messages loaded:", allMessages.length);
 
       // Grouper par l'autre personne (pas par conversation_id)
@@ -1512,6 +1557,7 @@ export default function Messages() {
     for (const m of [...sent, ...received]) allById[m.id] = m;
     await Promise.all(Object.values(allById).map(m => entities.MessageChat.delete(m.id).catch(() => {})));
     deletedConvIds.current.add(conversationId);
+    try { localStorage.removeItem(`messages_${user.email}_${conversationId}`); } catch {}
     setConversations(prev => prev.filter(c => c.conversation_id !== conversationId));
   };
 
@@ -1532,13 +1578,16 @@ export default function Messages() {
       )}
 
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 pt-5 pb-4 bg-white sticky top-0 z-10 border-b border-orange-100">
-        <button onClick={() => navigate(-1)} aria-label="Retour" className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center active:scale-95 transition-all">
-          <ArrowLeft className="w-4 h-4 text-primary" />
+      <div className="flex items-center gap-3 px-5 pt-5 pb-4 bg-white sticky top-0 z-10 border-b border-slate-100">
+        <button onClick={() => navigate(-1)} aria-label="Retour" className="w-10 h-10 bg-slate-50 border border-slate-100 rounded-2xl flex items-center justify-center active:scale-95 transition-all">
+          <ArrowLeft className="w-4 h-4 text-slate-700" />
         </button>
+        <div className="w-10 h-10 rounded-2xl bg-orange-500 text-white flex items-center justify-center shadow-lg shadow-orange-200/70">
+          <MessageSquareText className="w-[19px] h-[19px]" />
+        </div>
         <div className="flex-1 min-w-0">
-          <p className="text-[9px] font-black tracking-[0.2em] text-primary uppercase">BeautyBook · échanges</p>
-          <h1 className="text-[21px] leading-tight font-black text-gray-900">Messagerie</h1>
+          <p className="text-[9px] font-black tracking-[0.2em] text-primary uppercase">BeautyBook · privé</p>
+          <h1 className="text-[21px] leading-tight font-black text-slate-900">Messagerie</h1>
         </div>
         <div className="flex items-center gap-2">
           {tab === "messages" && conversations.some(c => c.unread > 0) && (
@@ -1551,20 +1600,20 @@ export default function Messages() {
       </div>
 
       <div className="px-4 pt-4">
-        <div className="rounded-3xl bg-gradient-to-br from-orange-500 via-orange-500 to-rose-500 px-5 py-4 text-white shadow-xl shadow-orange-200/60">
+        <div className="rounded-[28px] bg-gradient-to-br from-slate-950 via-slate-900 to-orange-950 px-5 py-4 text-white shadow-xl shadow-slate-200/70">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-              <MessageSquare className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-2xl bg-orange-500 flex items-center justify-center shrink-0 shadow-lg shadow-orange-950/30">
+              <MessageCircle className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[16px] font-black">Vos échanges, au même endroit</p>
-              <p className="text-[11px] text-white/80 font-medium mt-1">Écrivez ou envoyez un message vocal à vos clients et professionnels.</p>
+              <p className="text-[16px] font-black">Des échanges qui restent</p>
+              <p className="text-[11px] text-white/65 font-medium mt-1">Messages texte, images et vocaux avec vos clients et professionnels.</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 mt-3 text-[10px] font-black uppercase tracking-wider text-white/90">
-            <span className="inline-flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Audio disponible</span>
-            <span className="w-1 h-1 rounded-full bg-white/60" />
-            <span className="inline-flex items-center gap-1.5"><PhoneCall className="w-3.5 h-3.5" /> Appels directs</span>
+          <div className="flex items-center gap-2 mt-3 text-[10px] font-black uppercase tracking-wider text-white/75">
+            <span className="inline-flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5 text-emerald-300" /> Espace privé</span>
+            <span className="w-1 h-1 rounded-full bg-white/40" />
+            <span className="inline-flex items-center gap-1.5"><Mic className="w-3.5 h-3.5 text-orange-300" /> Vocal disponible</span>
           </div>
         </div>
       </div>
@@ -1583,18 +1632,18 @@ export default function Messages() {
       )}
 
       {/* Tabs */}
-      <div className="mx-4 mt-4 flex gap-1 rounded-2xl border border-gray-100 bg-white p-1 shadow-sm">
+      <div className="mx-4 mt-4 flex gap-1 rounded-[20px] border border-slate-100 bg-white p-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
         <button onClick={() => setTab("messages")}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "messages" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
-          <MessageSquare className="w-4 h-4" /> Messages
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-[14px] text-[12px] font-black transition-all ${tab === "messages" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-slate-400"}`}>
+          <Inbox className="w-4 h-4" /> Messages
         </button>
         <button onClick={() => setTab("contacts")}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "contacts" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-[14px] text-[12px] font-black transition-all ${tab === "contacts" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-slate-400"}`}>
           <Users className="w-4 h-4" /> Contacts
         </button>
         <button onClick={() => setTab("calls")}
-          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "calls" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
-          <Phone className="w-4 h-4" /> Appels
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-[14px] text-[12px] font-black transition-all ${tab === "calls" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-slate-400"}`}>
+          <PhoneCall className="w-4 h-4" /> Appels
         </button>
       </div>
 
@@ -1602,13 +1651,13 @@ export default function Messages() {
         <>
           {/* Search */}
           <div className="px-4 py-3">
-            <div className="flex items-center gap-2 bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm">
-              <Search className="w-4 h-4 text-gray-400 shrink-0" />
+            <div className="flex items-center gap-2 bg-white border border-slate-100 rounded-[18px] px-4 py-3 shadow-sm focus-within:border-orange-200 focus-within:ring-4 focus-within:ring-orange-50 transition-all">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Rechercher une conversation..."
-                className="flex-1 bg-transparent text-[13px] text-gray-700 outline-none placeholder:text-gray-400"
+                placeholder="Rechercher dans vos échanges…"
+                className="flex-1 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400"
               />
             </div>
           </div>
