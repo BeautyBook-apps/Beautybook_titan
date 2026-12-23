@@ -709,7 +709,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       {isReadonly ? (
         <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 shrink-0"><p className="text-center text-[12px] text-gray-400">🔒 Lecture seule</p></div>
       ) : (
-        <div className="px-3 py-3 border-t border-orange-100 bg-[#f8f5f1]/95 backdrop-blur shrink-0" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="px-3 py-3 border-t border-orange-100 bg-[#f8f5f1]/95 backdrop-blur shrink-0" style={{ paddingBottom: "calc(80px + env(safe-area-inset-bottom, 0px))" }}>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { await send(f); e.target.value = ""; } }} />
           {recording ? (
             <div className="flex items-center gap-2">

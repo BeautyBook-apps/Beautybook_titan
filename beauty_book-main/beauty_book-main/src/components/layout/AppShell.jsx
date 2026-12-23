@@ -21,7 +21,7 @@ const SELF_SCROLL_PAGES = ["/services-salons", "/maria", "/reels", "/live", "/re
 const FOOTER_HIDDEN_PATHS = [
   "/pro/", "/devenir-pro", "/modifier-profil",
   "/modifier-profil-client",
-  "/programme-fidelite", "/messages", "/notifications",
+  "/programme-fidelite", "/notifications",
   "/produit", "/service/", "/immobilier/",
   "/live-detail/", "/panier", "/checkout", "/order-tracking",
   "/abonnements", "/scan-capillaire", "/sh-ai", "/supprimer-compte",
