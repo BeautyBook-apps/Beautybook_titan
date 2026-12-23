@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { getUnreadCount } from '@/lib/notificationService';
+import { countCartItems, readCartBadgeCount, readCartRows } from '@/lib/cartStorage';
 import CityPickerModal from "@/components/layout/CityPickerModal";
 
 const topTabs = [
@@ -22,7 +23,7 @@ export default function MainHeader() {
   const navigate = useNavigate();
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
-  const [cartCount, setCartCount] = useState(0);
+  const [cartCount, setCartCount] = useState(readCartBadgeCount);
   const [userCity, setUserCity] = useState(() => {
     try { return localStorage.getItem("bb_user_city") || "Localisation en cours…"; } catch { return "Localisation en cours…"; }
   });
@@ -65,14 +66,19 @@ export default function MainHeader() {
           // silently fail for messages
         }
 
-        // Panier
+        // Panier : le panier local contient aussi les articles partenaires Shopify.
+        // On le lit immédiatement pour que le badge ne dépende pas du backend.
         try {
           const { data: panier } = await entities.Panier.filter({ user_email: user.email }, "-created_at", 1);
-          if (panier && panier[0]?.items) {
-            setCartCount(panier[0].items.reduce((s, i) => s + (i.quantity || 1), 0));
-          }
+          const remoteRows = Array.isArray(panier?.[0]?.items) ? panier[0].items : [];
+          const localRows = readCartRows();
+          const remoteIds = new Set(remoteRows.map(item => item?.produit_id || item?.product_id || item?.id).filter(Boolean));
+          const localOnlyRows = localRows.filter(item => !remoteIds.has(item?.produit_id || item?.product_id || item?.id));
+          const remoteCount = countCartItems(remoteRows);
+          const localCount = countCartItems(localOnlyRows);
+          setCartCount(Math.max(remoteCount + localCount, readCartBadgeCount()));
         } catch {
-          // silently fail
+          setCartCount(readCartBadgeCount());
         }
       } catch {
         // silently fail
@@ -80,6 +86,18 @@ export default function MainHeader() {
     };
     load();
   }, [location.pathname]);
+
+  useEffect(() => {
+    const syncLocalCart = () => {
+      setCartCount(readCartBadgeCount());
+    };
+    window.addEventListener('bb-cart-updated', syncLocalCart);
+    window.addEventListener('storage', syncLocalCart);
+    return () => {
+      window.removeEventListener('bb-cart-updated', syncLocalCart);
+      window.removeEventListener('storage', syncLocalCart);
+    };
+  }, []);
 
   // Realtime notification badge
   useEffect(() => {
@@ -173,7 +191,7 @@ export default function MainHeader() {
             </svg>
             {cartCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-primary rounded-full border border-white flex items-center justify-center text-white text-[8px] font-black px-1">
-                {cartCount}
+                {cartCount > 99 ? "99+" : cartCount}
               </span>
             )}
           </button>

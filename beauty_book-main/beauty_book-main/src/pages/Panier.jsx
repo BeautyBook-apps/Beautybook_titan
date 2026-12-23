@@ -57,8 +57,11 @@ export default function Panier() {
 
   function save(rows, localRows = null) {
     setItems(rows);
-    saveCartCount(countCartItems(rows));
     if (localRows) saveLocal(localRows);
+    // saveCartRows() also updates the local badge. Write the total last so
+    // remote BeautyBook items and local partner items keep one synchronized
+    // count in every header.
+    saveCartCount(countCartItems(rows));
     notifyCartUpdated();
   }
 

@@ -1,7 +1,11 @@
 import { MapPin, MessageSquare, Bell, ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { readCartBadgeCount } from "@/lib/cartStorage";
 
 export default function HomeHeader() {
+  const navigate = useNavigate();
+  const [cartCount, setCartCount] = useState(readCartBadgeCount);
   const [city, setCity] = useState(() => {
     try { return localStorage.getItem("bb_user_city") || "Localisation en cours…"; } catch { return "Localisation en cours…"; }
   });
@@ -12,6 +16,19 @@ export default function HomeHeader() {
     };
     window.addEventListener("bb-location-change", handleLocationChange);
     return () => window.removeEventListener("bb-location-change", handleLocationChange);
+  }, []);
+
+  useEffect(() => {
+    const syncCart = () => {
+      setCartCount(readCartBadgeCount());
+    };
+    syncCart();
+    window.addEventListener("bb-cart-updated", syncCart);
+    window.addEventListener("storage", syncCart);
+    return () => {
+      window.removeEventListener("bb-cart-updated", syncCart);
+      window.removeEventListener("storage", syncCart);
+    };
   }, []);
 
   return (
@@ -26,15 +43,20 @@ export default function HomeHeader() {
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <button className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary transition-colors">
+        <button onClick={() => navigate("/messages")} aria-label="Ouvrir les messages" className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary transition-colors">
           <MessageSquare className="w-[18px] h-[18px] text-foreground" />
         </button>
         <button className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary transition-colors relative">
           <Bell className="w-[18px] h-[18px] text-foreground" />
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full" />
         </button>
-        <button className="w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary transition-colors">
+        <button onClick={() => navigate("/panier")} aria-label="Ouvrir le panier" className="relative w-9 h-9 rounded-full flex items-center justify-center hover:bg-secondary transition-colors">
           <ShoppingCart className="w-[18px] h-[18px] text-foreground" />
+          {cartCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-primary text-white border-2 border-white flex items-center justify-center text-[9px] font-black leading-none">
+              {cartCount > 99 ? "99+" : cartCount}
+            </span>
+          )}
         </button>
       </div>
     </header>

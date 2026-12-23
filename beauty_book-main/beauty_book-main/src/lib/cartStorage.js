@@ -38,6 +38,12 @@ export function countCartItems(rows) {
   return (Array.isArray(rows) ? rows : []).reduce((total, row) => total + Math.max(0, Number(row?.quantity) || 0), 0);
 }
 
+// Badge partagé par les en-têtes : le compteur persistant reste disponible
+// même lorsque les lignes locales sont remplacées par le panier distant.
+export function readCartBadgeCount() {
+  return Math.max(readCartCount(), countCartItems(readCartRows()));
+}
+
 export function saveCartRows(rows) {
   const safeRows = Array.isArray(rows) ? rows : [];
   globalThis[MEMORY_CART_KEY] = safeRows;
