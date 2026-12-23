@@ -18,6 +18,24 @@ function emailToName(email) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+const CALL_LOG_CACHE_PREFIX = "bb_call_logs_";
+
+function saveLocalCallLog(entry) {
+  if (typeof localStorage === "undefined") return;
+  const emails = [entry.caller_email, entry.callee_email].filter(Boolean);
+  for (const email of emails) {
+    try {
+      const key = `${CALL_LOG_CACHE_PREFIX}${email}`;
+      const current = JSON.parse(localStorage.getItem(key) || "[]");
+      const rows = Array.isArray(current) ? current : [];
+      const next = [entry, ...rows.filter(row => (row.call_id || row.id) !== (entry.call_id || entry.id))].slice(0, 100);
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // L'historique local reste facultatif si le stockage est indisponible.
+    }
+  }
+}
+
 // Sonnerie d'appel
 let ringtoneInterval = null;
 let ringtoneAudio = null;
@@ -184,6 +202,7 @@ export function CallManager({ children }) {
   const currentCallRef = useRef({ callId: null, targetEmail: null, targetName: null, targetAvatar: null, isCaller: false });
   const cleanupRef = useRef(null);
   const rejectCallRef = useRef(null);
+  const loggedCallIdsRef = useRef(new Set());
 
   const onRemoteStream = useCallback((stream) => {
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = stream;
@@ -224,15 +243,45 @@ export function CallManager({ children }) {
   cleanupRef.current = cleanup;
 
   const saveCallLog = useCallback(async (callId, callerEmail, callerName, callerAvatar, calleeEmail, calleeName, calleeAvatar, status, startedAt, endedAt) => {
+    if (!callId || loggedCallIdsRef.current.has(callId)) return;
+    loggedCallIdsRef.current.add(callId);
     const durationSec = (startedAt && endedAt) ? Math.round((new Date(endedAt) - new Date(startedAt)) / 1000) : 0;
-    try {
-      await supabase.from("CallLog").insert({
-        caller_email: callerEmail, callee_email: calleeEmail,
-        status, duration_sec: durationSec,
-        started_at: startedAt || new Date().toISOString(),
-        ended_at: endedAt || new Date().toISOString(),
-      });
-    } catch (e) { console.error("saveCallLog:", e); }
+    const now = new Date().toISOString();
+    const entry = {
+      id: `local_${callId}`,
+      call_id: callId,
+      caller_email: callerEmail,
+      caller_name: callerName || emailToName(callerEmail),
+      caller_avatar: callerAvatar || null,
+      callee_email: calleeEmail,
+      callee_name: calleeName || emailToName(calleeEmail),
+      callee_avatar: calleeAvatar || null,
+      status,
+      duration_sec: durationSec,
+      started_at: startedAt || now,
+      ended_at: endedAt || now,
+      created_at: now,
+    };
+    const candidates = [
+      entry,
+      { call_id: callId, caller_email: callerEmail, caller_name: entry.caller_name, callee_email: calleeEmail, callee_name: entry.callee_name, status, duration_sec: durationSec, started_at: entry.started_at, ended_at: entry.ended_at },
+      { call_id: callId, caller_email: callerEmail, callee_email: calleeEmail, status, duration_sec: durationSec, started_at: entry.started_at, ended_at: entry.ended_at },
+      { caller_email: callerEmail, callee_email: calleeEmail, status, duration_sec: durationSec, started_at: entry.started_at, ended_at: entry.ended_at },
+      { caller_email: callerEmail, callee_email: calleeEmail, status, duration: durationSec, started_at: entry.started_at, ended_at: entry.ended_at },
+    ];
+    let saved = false;
+    let lastError = null;
+    for (const candidate of candidates) {
+      const { error } = await supabase.from("CallLog").insert(candidate);
+      if (!error) { saved = true; break; }
+      lastError = error;
+    }
+    if (!saved) {
+      console.error("saveCallLog:", lastError);
+      saveLocalCallLog(entry);
+    } else {
+      saveLocalCallLog(entry);
+    }
   }, []);
 
   // Polling pour les signaux d'appel
@@ -301,14 +350,16 @@ export function CallManager({ children }) {
       }
     });
 
-    ringTimeoutRef.current = setTimeout(() => {
-      setCallState(s => {
-        if (s?.callId === callId && s?.mode === "calling") {
-          saveCallLog(callId, user.email, user.full_name, user.avatar_url, targetEmail, targetName, targetAvatar, "missed", null, new Date().toISOString());
-          cleanup();
-        }
-        return s;
-      });
+    ringTimeoutRef.current = setTimeout(async () => {
+      if (callIdRef.current !== callId || currentCallRef.current?.callId !== callId) return;
+      try {
+        await insertCallSignal({
+          call_id: callId, caller_email: user.email, callee_email: targetEmail,
+          signal_type: "end", payload: "", status: "ended",
+        });
+      } catch (_) {}
+      await saveCallLog(callId, user.email, user.full_name, user.avatar_url, targetEmail, targetName, targetAvatar, "missed", null, new Date().toISOString());
+      cleanup();
     }, 60000);
   }, [user, createOffer, setRemoteAnswer, addIceCandidate, cleanup, saveCallLog, startPolling]);
 
@@ -363,13 +414,15 @@ export function CallManager({ children }) {
         const data = await listCallSignals({ call_id: currentCallId });
         if (data.some(item => ["end", "reject"].includes(item.signal_type))) {
           clearInterval(endPollRef.current);
+          const ci = currentCallRef.current;
+          await saveCallLog(currentCallId, ci.targetEmail, ci.targetName, ci.targetAvatar, user.email, user.full_name, user.avatar_url, "missed", null, new Date().toISOString());
           await wait(200);
           cleanup();
         }
       } catch (e) { console.error("End poll catch:", e); }
     }, 1000);
     return () => clearInterval(endPollRef.current);
-  }, [user?.email, callState?.callId, callState?.mode, callState?.isCaller]);
+  }, [user, callState?.callId, callState?.mode, callState?.isCaller, cleanup, saveCallLog]);
 
   // ── Accepter ────────────────────────────────────────────────────────────────
   const acceptCall = useCallback(async () => {

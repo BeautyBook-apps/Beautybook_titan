@@ -59,7 +59,11 @@ RÈGLES:
 function MariaAIToggle({ active, onChange }) {
   return (
     <button
+      type="button"
       onClick={() => onChange(!active)}
+      aria-pressed={active}
+      aria-label={active ? "Désactiver la réponse automatique" : "Activer la réponse automatique"}
+      title={active ? "Réponse automatique active" : "Activer la réponse automatique"}
       className={`flex items-center gap-2 px-3 py-2 rounded-full border transition-all active:scale-95 ${
         active
           ? "bg-violet-600 border-violet-600 shadow-lg shadow-violet-500/30"
@@ -238,6 +242,18 @@ function timeAgo(dateStr) {
   return `il y a ${Math.floor(diff / 86400)} jours`;
 }
 
+const CALL_LOG_CACHE_PREFIX = "bb_call_logs_";
+
+function readLocalCallLogs(email) {
+  if (!email || typeof localStorage === "undefined") return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${CALL_LOG_CACHE_PREFIX}${email}`) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
 function isMessageRead(message) {
   return Boolean(message?.read || message?.is_read);
 }
@@ -378,6 +394,16 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         .eq("sender_email", conversation.other_email)
         .eq("receiver_email", currentUser.email)
         .order("created_at", { ascending: true });
+      const [{ data: callsFromMe }, { data: callsToMe }] = await Promise.all([
+        supabase.from("CallLog").select("*")
+          .eq("caller_email", currentUser.email)
+          .eq("callee_email", conversation.other_email)
+          .order("created_at", { ascending: true }),
+        supabase.from("CallLog").select("*")
+          .eq("caller_email", conversation.other_email)
+          .eq("callee_email", currentUser.email)
+          .order("created_at", { ascending: true }),
+      ]);
       const allById = {};
       for (const m of [...(sent || []), ...(received || [])]) {
         // Ignorer les signaux "typing" (contenu vide, sans pièce jointe)
@@ -385,6 +411,37 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
           const normalized = normalizeChatMessage(m);
           allById[normalized.id] = normalized;
         }
+      }
+      const callLogById = {};
+      for (const call of [
+        ...(callsFromMe || []),
+        ...(callsToMe || []),
+        ...readLocalCallLogs(currentUser.email).filter(call =>
+          [call.caller_email, call.callee_email].includes(conversation.other_email),
+        ),
+      ]) {
+        const key = call.call_id || call.id;
+        if (!key) continue;
+        const previous = callLogById[key];
+        // A rejected call may be logged once by each participant. Prefer the
+        // missed status so the conversation displays one clear event.
+        if (!previous || (call.status === "missed" && previous.status !== "missed")) callLogById[key] = call;
+      }
+      for (const call of Object.values(callLogById)) {
+        if (!['missed', 'rejected'].includes(String(call.status || '').toLowerCase())) continue;
+        const createdAt = call.created_at || call.ended_at || call.started_at || new Date().toISOString();
+        allById[`call_${call.call_id || call.id}`] = {
+          id: `call_${call.call_id || call.id}`,
+          sender_email: call.caller_email,
+          receiver_email: call.callee_email,
+          content: String(call.status).toLowerCase() === "rejected" ? "📞 Appel refusé" : "📞 Appel manqué",
+          created_at: createdAt,
+          type: "call_event",
+          call_status: call.status,
+          __system: true,
+          read: true,
+          is_read: true,
+        };
       }
       const filtered = Object.values(allById).sort((a, b) => new Date(a.created_at || a.created_date) - new Date(b.created_at || b.created_date));
       // Persister en cache (clé de CETTE conversation : le composant peut
@@ -821,8 +878,25 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
               if (parsed?.type === "service_card" || parsed?.type === "offer_card") offerData = parsed;
             } catch {}
             return (
-              <div key={m.id} className={`flex ${isMe ? "justify-end" : "justify-start"}`}
-                onContextMenu={(e) => { e.preventDefault(); setContextMenu({ msgId: m.id, x: e.clientX, y: e.clientY }); }}>
+              <div key={m.id} className={`flex ${m.__system ? "justify-center" : isMe ? "justify-end" : "justify-start"}`}
+                onContextMenu={m.__system ? undefined : (e) => { e.preventDefault(); setContextMenu({ msgId: m.id, x: e.clientX, y: e.clientY }); }}>
+                {m.__system ? (
+                  <div className="flex items-center gap-3 rounded-2xl border border-red-100 bg-white/90 px-3 py-2 shadow-sm">
+                    <div className="w-8 h-8 rounded-xl bg-red-50 flex items-center justify-center">
+                      <PhoneMissed className="w-4 h-4 text-red-500" />
+                    </div>
+                    <div>
+                      <p className="text-[12px] font-black text-slate-700">{m.content}</p>
+                      <p className="text-[10px] text-slate-400">{timeAgo(m.created_at)}</p>
+                    </div>
+                    {onStartCall && !isReadonly && (
+                      <button onClick={() => onStartCall({ targetEmail: conversation.other_email, targetName: conversation.other_name, targetAvatar: conversation.other_avatar })}
+                        className="rounded-xl bg-red-50 px-2.5 py-2 text-[10px] font-black text-red-500 active:scale-95 transition-all">
+                        Rappeler
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className={`max-w-[78%] flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                   {offerData ? (
                     <div className="w-56"><OfferCard offer={offerData} navigate={navigate} /></div>
@@ -857,6 +931,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
                     )}
                   </div>
                 </div>
+                )}
               </div>
             );
           })
@@ -938,7 +1013,11 @@ function CallHistory({ user }) {
         if (err1) console.error("[CallHistory] Caller query error:", err1);
         if (err2) console.error("[CallHistory] Callee query error:", err2);
 
-        const allRaw = [...(asCaller || []), ...(asCallee || [])];
+        const allRaw = [
+          ...(asCaller || []),
+          ...(asCallee || []),
+          ...readLocalCallLogs(user.email),
+        ];
         console.log("[CallHistory] Calls loaded:", allRaw.length);
 
         // Dédoublonner par call_id
@@ -1004,13 +1083,13 @@ function CallHistory({ user }) {
         const otherName  = isCaller ? (call.callee_name || emailToDisplayName(call.callee_email)) : (call.caller_name || emailToDisplayName(call.caller_email));
         const otherAvatar = isCaller ? call.callee_avatar : call.caller_avatar;
 
-        // Status du point de vue de l'utilisateur courant
-        let displayStatus = call.status;
-        if (call.status === "missed" && isCaller) displayStatus = "outgoing"; // il a appelé mais pas répondu
+        // Un appel non répondu reste manqué, y compris pour la personne qui
+        // l'a lancé : c'est l'information attendue dans l'historique.
+        const displayStatus = call.status;
 
         const cfg = statusConfig[displayStatus] || statusConfig.missed;
         const { label, color, Icon } = cfg;
-        const dur = formatDuration(call.duration_sec);
+        const dur = formatDuration(call.duration_sec ?? call.duration);
 
         return (
           <div key={call.id} className="flex items-center gap-3 px-4 py-4">
@@ -1054,7 +1133,7 @@ function CallHistory({ user }) {
 }
 
 // ── FollowersList - Affiche les abonnés et abonnements ────────────────────────
-function FollowersList({ user, onSelectConversation }) {
+function FollowersList({ user, onSelectConversation, onStartCall }) {
   const [followers, setFollowers] = useState([]);
   const [following, setFollowing] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1237,13 +1316,24 @@ function FollowersList({ user, onSelectConversation }) {
                 <p className="text-[14px] font-black text-gray-900 truncate">{person.name}</p>
                 <p className="text-[11px] text-gray-400 font-medium truncate">{person.role === "pro" ? "Professionnel" : "Client"}</p>
               </div>
-              <button
-                onClick={() => handleMessage(person)}
-                className="flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-2 rounded-full active:scale-95 transition-all"
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-black">Message</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                {onStartCall && (
+                  <button
+                    onClick={() => onStartCall({ targetEmail: person.email, targetName: person.name, targetAvatar: person.avatar })}
+                    aria-label={`Appeler ${person.name}`}
+                    className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center active:scale-95 transition-all"
+                  >
+                    <Phone className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  onClick={() => handleMessage(person)}
+                  className="flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-2 rounded-full active:scale-95 transition-all"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span className="text-[11px] font-black">Message</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -1348,8 +1438,20 @@ export default function Messages() {
             is_read: true,
             read: true,
           });
-          if (error) console.error("Maria AI reply error:", error);
-          else loadConversations();
+          if (error) {
+            console.warn("Maria AI direct reply failed, using backend fallback:", error);
+            try {
+              await apiClient.post("/communication/messages/send", {
+                conversation_id: convId,
+                receiver_email: m.sender_email,
+                content: mariaReply,
+              });
+            } catch (fallbackError) {
+              console.error("Maria AI reply error:", fallbackError);
+              return;
+            }
+          }
+          loadConversations();
         } catch (e) {
           console.error("Maria AI reply error:", e);
         }
@@ -1366,8 +1468,8 @@ export default function Messages() {
       )
       .subscribe();
 
-    // ── Polling de secours (si le realtime ne capte pas) : toutes les 30s ──
-    const pollInterval = setInterval(async () => {
+    // ── Polling de secours (et scan immédiat à l'activation) ──
+    const pollRecentMessages = async () => {
       if (cancelled || !mariaAIRef.current || !isPro) return;
       try {
         const since = new Date(Date.now() - 5 * 60 * 1000).toISOString(); // 5 dernières minutes
@@ -1384,14 +1486,16 @@ export default function Messages() {
       } catch (e) {
         console.error("Maria AI poll error:", e);
       }
-    }, 30000);
+    };
+    void pollRecentMessages();
+    const pollInterval = setInterval(pollRecentMessages, 30000);
 
     return () => {
       cancelled = true;
       clearInterval(pollInterval);
       supabase.removeChannel(channel);
     };
-  }, [user, isPro]);
+  }, [user, isPro, mariaAIActive]);
 
   const loadConversations = async () => {
     if (!user) return;
@@ -1673,6 +1777,7 @@ export default function Messages() {
       {tab === "contacts" && (
         <FollowersList 
           user={user} 
+          onStartCall={startCall}
           onSelectConversation={(conv) => {
             setActiveConv(conv);
             setTab("messages");
