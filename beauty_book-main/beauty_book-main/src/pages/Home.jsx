@@ -4,12 +4,12 @@ import { fetchShopifyProducts } from "@/api/shopifyClient";
 import { useState, useCallback, useEffect, useRef } from "react";
 import SearchSuggestionsDropdown from "@/components/search/SearchSuggestionsDropdown";
 import { navigateToSearchResult } from "@/components/search/SearchMasonryResults";
-import { ArrowUpRight, Award, Bath, Brush, CircleDot, Crown, ChevronRight, Diamond, Droplets, Eye, Feather, Flame, Flower2, HandHeart, Layers, MapPin, PenTool, Scissors, Search, Sparkles, Star, Users, Waves } from "lucide-react";
+import { ArrowUpRight, Award, ChevronRight, Flame, MapPin, Search, Sparkles, Star, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import usePullToRefresh from "@/hooks/usePullToRefresh";
 import { SERVICE_HOME_CATEGORIES } from "@/lib/categories";
-import { BEAUTY_CATEGORY_ICONS, HomeCoiffureIcon, HomePerruqueIcon, HomeTressesIcon } from "@/components/home/CategoryIcons";
+import { BEAUTY_CATEGORY_ICONS, CATEGORY_REFERENCE_ICONS, HomeCoiffureIcon, HomePerruqueIcon, HomeTressesIcon } from "@/components/home/CategoryIcons";
 import { getPublicAds } from "@/lib/publicAds";
 import { entities } from '@/api/entities';
 import { useLocale } from "@/hooks/useLocale";
@@ -27,26 +27,6 @@ const HOME_CATEGORY_ICONS = {
   perruque: HomePerruqueIcon,
   tresses: HomeTressesIcon,
 };
-
-const HOME_CATEGORY_STYLES = {
-  tous: { surface: "bg-amber-50/90", border: "border-amber-200/80", icon: "text-amber-600" },
-  coiffure: { surface: "bg-purple-50", border: "border-purple-200", icon: "text-purple-500" },
-  perruque: { surface: "bg-violet-50", border: "border-violet-200", icon: "text-violet-500" },
-  tresses: { surface: "bg-rose-50", border: "border-rose-200", icon: "text-rose-500" },
-  extensions: { surface: "bg-fuchsia-50", border: "border-fuchsia-200", icon: "text-fuchsia-500" },
-  maquillage: { surface: "bg-pink-50", border: "border-pink-200", icon: "text-pink-500" },
-  ongles: { surface: "bg-amber-50", border: "border-amber-200", icon: "text-amber-500" },
-  pedicure: { surface: "bg-teal-50", border: "border-teal-200", icon: "text-teal-600" },
-  soin: { surface: "bg-cyan-50", border: "border-cyan-200", icon: "text-cyan-500" },
-  barbe: { surface: "bg-stone-100", border: "border-stone-200", icon: "text-stone-700" },
-  massage: { surface: "bg-emerald-50", border: "border-emerald-200", icon: "text-emerald-500" },
-  epilation: { surface: "bg-rose-50", border: "border-rose-200", icon: "text-rose-400" },
-  cils: { surface: "bg-sky-50", border: "border-sky-200", icon: "text-sky-500" },
-  spa: { surface: "bg-orange-50", border: "border-orange-200", icon: "text-orange-500" },
-  tatouage: { surface: "bg-zinc-100", border: "border-zinc-300", icon: "text-zinc-800" },
-  piercing: { surface: "bg-yellow-50", border: "border-yellow-200", icon: "text-yellow-600" },
-};
-
 
 function getSectionBg() {
   const t = localStorage.getItem("bb_theme") || "light";
@@ -541,15 +521,15 @@ export default function Home() {
         <HeroSlider banners={heroBanners} user={user} navigate={navigate} />
       </div>
 
-      {/* ── Catégories — fond nude ── */}
-      <div data-tour="categories" className="mx-4 mb-2 rounded-[24px] px-4 pt-6 pb-6 shadow-[0_12px_28px_rgba(251,146,60,0.06)] ring-1 ring-orange-100/70" style={{ background: sectionBg }}>
+      {/* ── Catégories — pictogrammes monochromes ── */}
+      <div data-tour="categories" className="mx-4 mb-2 rounded-[24px] bg-white px-4 pt-6 pb-6 shadow-[0_10px_26px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/80">
         <div className="mb-5">
           <h2 className="text-[24px] font-black leading-none tracking-[-0.035em] text-slate-900">Catégories</h2>
         </div>
-        <div className="-mx-1 flex gap-5 overflow-x-auto px-1 pb-1 hide-scrollbar">
+        <div className="-mx-1 flex gap-4 overflow-x-auto px-1 pb-1 hide-scrollbar">
           {SERVICE_HOME_CATEGORIES.map((cat) => {
             const Icon = HOME_CATEGORY_ICONS[cat.id] || Sparkles;
-            const visual = HOME_CATEGORY_STYLES[cat.id] || HOME_CATEGORY_STYLES.tous;
+            const referenceIcon = CATEGORY_REFERENCE_ICONS[cat.id];
             return (
               <button
                 key={cat.id}
@@ -565,13 +545,16 @@ export default function Home() {
                   });
                 }}
                 aria-label={`Découvrir ${cat.label}`}
-                className="group flex min-w-[92px] shrink-0 flex-col items-center gap-2.5 rounded-2xl px-1 py-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-transform duration-200"
+                className="group flex min-w-[104px] shrink-0 flex-col items-center gap-2 rounded-2xl px-1 py-1 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30 transition-transform duration-200"
               >
-                <div className={`relative grid h-[92px] w-[92px] place-items-center rounded-[23px] border-[1.5px] ${visual.border} ${visual.surface} shadow-[0_10px_22px_rgba(30,41,59,0.07)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_14px_28px_rgba(30,41,59,0.12)] group-active:scale-95`}>
-                  <span className={`absolute inset-[7px] rounded-[17px] border ${visual.border} opacity-75`} aria-hidden="true" />
-                  <Icon className={`relative ${visual.icon}`} size={38} strokeWidth={2.15} aria-hidden="true" />
+                <div className="grid h-[104px] w-[104px] place-items-center overflow-hidden rounded-[23px] bg-white shadow-[0_5px_12px_rgba(15,23,42,0.09)] transition-all duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_10px_18px_rgba(15,23,42,0.13)] group-active:scale-[0.98]">
+                  {referenceIcon ? (
+                    <img src={referenceIcon} alt="" aria-hidden="true" draggable="false" className="h-full w-full object-cover" />
+                  ) : (
+                    <Icon className="text-[#111111]" size={58} strokeWidth={2.25} aria-hidden="true" />
+                  )}
                 </div>
-                <span className="max-w-[100px] whitespace-nowrap text-center text-[13px] font-extrabold leading-4 tracking-[-0.015em] text-slate-600 transition-colors group-hover:text-slate-900">{cat.label}</span>
+                <span className="max-w-[112px] whitespace-nowrap text-center text-[13px] font-black leading-4 tracking-[-0.015em] text-[#111111] transition-colors">{cat.label}</span>
               </button>
             );
           })}
