@@ -1,11 +1,12 @@
 import BeautyImage from '@/components/ui/BeautyImage';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, ChevronRight, LoaderCircle, Minus, Package, Plus, RefreshCw, ShoppingBag, Trash2, Truck } from 'lucide-react';
+import { Check, ChevronRight, LoaderCircle, Minus, Package, Plus, RefreshCw, ShoppingBag, Trash2, Truck } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
 import { supabase } from '@/api/supabaseClient';
 import { createShopifyCheckout, fetchShopifyProducts } from '@/api/shopifyClient';
 import { useTheme } from '@/hooks/useTheme';
+import { notifyCartUpdated, readCartRows, saveCartCount, saveCartRows } from '@/lib/cartStorage';
 import './Recherche.css';
 import './Panier.css';
 
@@ -13,7 +14,7 @@ const money = (value) => Number(value || 0).toLocaleString('fr-FR', { style: 'cu
 const isBeautyBookProduct = (id) => /^[a-f0-9-]{36}$/i.test(String(id || ''));
 const isShopifyVariant = (id) => /^gid:\/\/shopify\/ProductVariant\/\d+$/.test(String(id || ''));
 const isShopifyProduct = (id) => /^gid:\/\/shopify\/Product\/\d+$/.test(String(id || ''));
-const localItems = () => { try { return JSON.parse(localStorage.getItem('bb_local_cart') || '[]'); } catch { return []; } };
+const localItems = () => readCartRows();
 
 async function repairLegacyPartnerItems(rows) {
   return Promise.all(rows.map(async (item) => {
@@ -42,7 +43,7 @@ async function repairLegacyPartnerItems(rows) {
 }
 
 function saveLocal(rows) {
-  localStorage.setItem('bb_local_cart', JSON.stringify(rows));
+  saveCartRows(rows);
 }
 
 export default function Panier() {
@@ -56,9 +57,9 @@ export default function Panier() {
 
   function save(rows, localRows = null) {
     setItems(rows);
-    localStorage.setItem('bb_cart_count', String(rows.length));
+    saveCartCount(rows.length);
     if (localRows) saveLocal(localRows);
-    window.dispatchEvent(new Event('bb-cart-updated'));
+    notifyCartUpdated();
   }
 
   async function load() {
