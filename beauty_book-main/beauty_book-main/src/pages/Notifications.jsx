@@ -125,11 +125,9 @@ function NotifDetail({ notif, onClose, onNavigate }) {
   const handleAction = () => {
     if (notif.type === "message" && notif.data?.conversation_id) {
       const senderEmail = notif.data?.sender_email;
-      const isAdmin = notif.data?.is_admin || notif.title?.toLowerCase().includes("admin");
       if (senderEmail) {
         const nameParam = notif.data?.sender_name ? `&name=${encodeURIComponent(notif.data.sender_name)}` : `&name=${encodeURIComponent(senderEmail)}`;
-        const adminParam = isAdmin ? "&readonly=1" : "";
-        onNavigate(`/messages?to=${senderEmail}${nameParam}${adminParam}`);
+        onNavigate(`/messages?to=${senderEmail}${nameParam}`);
       } else {
         onNavigate("/messages");
       }
