@@ -46,6 +46,7 @@ function playRingtone() {
     };
     
     playTone();
+    audioContext.resume?.().catch?.(() => {});
     ringtoneInterval = setInterval(playTone, 1000);
     ringtoneAudio = audioContext;
   } catch (e) {
@@ -70,7 +71,7 @@ function stopRingtone() {
 }
 
 function vibratePhone(pattern = [1000, 500, 1000, 500, 1000]) {
-  if ('vibrate' in navigator) {
+  if (typeof navigator !== "undefined" && 'vibrate' in navigator) {
     navigator.vibrate(pattern);
   }
 }
@@ -83,9 +84,15 @@ function showCallNotification(title, body, callerName) {
       badge: '/icon-192.png',
       vibrate: [1000, 500, 1000],
       tag: 'incoming-call',
+      renotify: true,
+      silent: false,
       requireInteraction: true,
       data: { callerName },
     });
+    activeCallNotification.onclick = () => {
+      window.focus?.();
+      activeCallNotification?.close?.();
+    };
     return activeCallNotification;
   }
   return null;

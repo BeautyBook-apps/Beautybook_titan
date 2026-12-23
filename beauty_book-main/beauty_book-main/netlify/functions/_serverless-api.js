@@ -548,6 +548,25 @@ export async function serverlessApiHandler(req, res) {
 
     const user = await authenticate(req);
 
+    // Read receipts use the service role so they also work when the deployed
+    // MessageChat table still has its legacy owner-only update policy.
+    if (req.method === 'POST' && path === '/api/communication/messages/mark-read') {
+      const payload = jsonBody(req);
+      const conversationId = String(payload?.conversation_id || '').trim();
+      const messageIds = Array.isArray(payload?.message_ids)
+        ? payload.message_ids.map(id => String(id || '').trim()).filter(Boolean).slice(0, 200)
+        : [];
+      const filters = [`receiver_email=eq.${encodeURIComponent(String(user.email || ''))}`];
+      if (conversationId) filters.push(`conversation_id=eq.${encodeURIComponent(conversationId)}`);
+      if (messageIds.length > 0) filters.push(`id=in.(${messageIds.map(encodeURIComponent).join(',')})`);
+      await supabaseRest(`MessageChat?${filters.join('&')}`, {
+        method: 'PATCH',
+        prefer: 'return=minimal',
+        body: { read: true, is_read: true },
+      });
+      return res.status(200).json({ success: true });
+    }
+
     // Reservation status changes are also supported in serverless mode. The
     // full backend may be absent on Netlify, but accepting a booking must not
     // be blocked by the generic "backend complet" fallback.

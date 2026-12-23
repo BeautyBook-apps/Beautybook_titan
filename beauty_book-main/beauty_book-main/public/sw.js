@@ -1,4 +1,4 @@
-const CACHE_NAME='beautybook-static-v14';
+const CACHE_NAME='beautybook-static-v15';
 const development=['localhost','127.0.0.1','[::1]'].includes(self.location.hostname);
 self.addEventListener('install',event=>{event.waitUntil((development?Promise.resolve():caches.open(CACHE_NAME).then(cache=>cache.add('/index.html'))).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(names=>Promise.all(names.filter(name=>name.startsWith('beautybook-')&&(development||name!==CACHE_NAME)).map(name=>caches.delete(name)))).then(()=>self.clients.claim()));});
@@ -40,10 +40,11 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('push',event=>{
  let payload={};try{payload=event.data?.json()||{};}catch{}
  let destination='/';try{const url=new URL(payload.data?.url||'/',self.location.origin);if(url.origin===self.location.origin)destination=url.pathname+url.search;}catch{}
- event.waitUntil(self.registration.showNotification(typeof payload.title==='string'?payload.title:'BeautyBook',{body:typeof payload.body==='string'?payload.body:'Vous avez une nouvelle notification',icon:'/brand-icon.svg',badge:'/brand-icon.svg',tag:typeof payload.tag==='string'?payload.tag:undefined,data:{url:destination}}));
+ const isCall=payload.data?.type==='call'||payload.type==='call';
+ event.waitUntil(self.registration.showNotification(typeof payload.title==='string'?payload.title:(isCall?'📞 Appel entrant':'BeautyBook'),{body:typeof payload.body==='string'?payload.body:(isCall?'Un professionnel vous appelle.':'Vous avez une nouvelle notification'),icon:'/brand-icon.svg',badge:'/brand-icon.svg',tag:typeof payload.tag==='string'?payload.tag:(isCall?'incoming-call':undefined),renotify:true,requireInteraction:isCall,silent:false,vibrate:isCall?[1000,500,1000,500,1000]:[200,100,200],actions:isCall?[{action:'open-call',title:'Répondre'},{action:'dismiss-call',title:'Ignorer'}]:[],data:{url:destination,type:isCall?'call':'notification'}}));
 });
 self.addEventListener('notificationclick',event=>{
- event.notification.close();let url;try{url=new URL(event.notification.data?.url||'/',self.location.origin);}catch{return;}if(url.origin!==self.location.origin)return;
+ event.notification.close();if(event.action==='dismiss-call')return;let url;try{url=new URL(event.notification.data?.url||'/',self.location.origin);}catch{return;}if(url.origin!==self.location.origin)return;
  event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(async windows=>{for(const client of windows){if(new URL(client.url).origin===self.location.origin&&'focus' in client){await client.navigate(url.href);return client.focus();}}return clients.openWindow?.(url.href);}));
 });
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')self.skipWaiting();});

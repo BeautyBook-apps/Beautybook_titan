@@ -20,6 +20,14 @@ const rememberSuccessfulTable = (table) => {
   if (typeof window !== 'undefined') window.__beautybook_call_signal_table__ = table;
 };
 
+const missingColumn = (error) => {
+  const message = String(error?.message || '');
+  return message.match(/column (?:[a-zA-Z0-9_]+\.)?["']?([a-zA-Z0-9_]+)["']? (?:of relation|does not exist)/i)?.[1]
+    || message.match(/Could not find the '([^']+)' column/i)?.[1]
+    || message.match(/column "([^"]+)" does not exist/i)?.[1]
+    || null;
+};
+
 const orderedTables = () => {
   const preferred = typeof window !== 'undefined' ? window.__beautybook_call_signal_table__ : null;
   return preferred ? [preferred, ...SIGNAL_TABLES.filter(table => table !== preferred)] : SIGNAL_TABLES;
@@ -29,18 +37,29 @@ export async function insertCallSignal(payload) {
   let lastResult = { data: null, error: null };
 
   for (const table of orderedTables()) {
-    const tablePayload = table === 'call_signals'
-      ? Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'caller_name'))
-      : payload;
-    const result = await supabase.from(table).insert(tablePayload);
-    lastResult = result;
-    if (!result.error) {
-      rememberSuccessfulTable(table);
-      return result;
-    }
-    // On passe à la table historique uniquement si la table actuelle est
-    // absente ou si ses règles d'accès empêchent l'écriture côté client.
-    if (!isMissingTable(result.error) && !['42501', '401', '403'].includes(String(result.error.code || ''))) {
+    const tablePayload = { ...payload };
+    if (table === 'call_signals') delete tablePayload.caller_name;
+
+    // Retry the same table after removing optional columns that are absent in
+    // an older deployment. This is important for the initial offer: without a
+    // durable offer row, the callee has nothing to display or ring on.
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const result = await supabase.from(table).insert(tablePayload);
+      lastResult = result;
+      if (!result.error) {
+        rememberSuccessfulTable(table);
+        return result;
+      }
+      const column = missingColumn(result.error);
+      if (column && Object.prototype.hasOwnProperty.call(tablePayload, column)) {
+        delete tablePayload[column];
+        continue;
+      }
+      // On passe à la table historique uniquement si la table actuelle est
+      // absente ou si ses règles d'accès empêchent l'écriture côté client.
+      if (!isMissingTable(result.error) && !['42501', '401', '403'].includes(String(result.error.code || ''))) {
+        return result;
+      }
       break;
     }
   }
@@ -51,11 +70,24 @@ export async function insertCallSignal(payload) {
 export async function listCallSignals(filters = {}) {
   const tables = orderedTables();
   const results = await Promise.all(tables.map(async (table) => {
-    let query = supabase.from(table).select('*');
-    for (const [key, value] of Object.entries(filters)) {
-      query = query.eq(key, value);
+    const activeFilters = { ...filters };
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      let query = supabase.from(table).select('*');
+      for (const [key, value] of Object.entries(activeFilters)) {
+        query = query.eq(key, value);
+      }
+      const result = await query.order('created_at', { ascending: true });
+      if (!result.error) return result;
+      const column = missingColumn(result.error);
+      if (column && Object.prototype.hasOwnProperty.call(activeFilters, column)) {
+        // If an old table does not have status, read the rows and let the
+        // caller's normal signal checks handle the remaining fields.
+        delete activeFilters[column];
+        continue;
+      }
+      return result;
     }
-    return query.order('created_at', { ascending: true });
+    return { data: [], error: null };
   }));
 
   const rows = [];

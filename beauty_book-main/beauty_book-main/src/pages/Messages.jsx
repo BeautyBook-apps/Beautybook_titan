@@ -11,6 +11,7 @@ import { useIsPro } from "@/hooks/useIsPro";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import { useCall } from "@/components/call/CallManager";
 import { notifyMessageReceived } from '@/lib/notificationService';
+import { apiClient } from '@/lib/apiClient';
 
 function emailToDisplayName(email) {
   if (!email) return "Utilisateur";
@@ -231,6 +232,25 @@ function timeAgo(dateStr) {
   return `il y a ${Math.floor(diff / 86400)} jours`;
 }
 
+function isMessageRead(message) {
+  return Boolean(message?.read || message?.is_read);
+}
+
+function normalizeChatMessage(message) {
+  if (!message) return message;
+  const normalized = { ...message };
+  if (!normalized.attachment_url && normalized.file_url) normalized.attachment_url = normalized.file_url;
+  if (!normalized.file_url && normalized.attachment_url) normalized.file_url = normalized.attachment_url;
+  return normalized;
+}
+
+function sameChatMessage(a, b) {
+  return a?.sender_email === b?.sender_email
+    && a?.receiver_email === b?.receiver_email
+    && a?.content === b?.content
+    && a?.created_at === b?.created_at;
+}
+
 // ── ChatView ──────────────────────────────────────────────────────────────────
 function ChatView({ conversation, currentUser, onBack, onStartCall }) {
   const navigate = useNavigate();
@@ -271,6 +291,37 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
     return null;
   };
 
+  const markMessagesAsRead = useCallback(async (messagesToRead) => {
+    const unread = messagesToRead.filter(message =>
+      !isMessageRead(message) && message.receiver_email === currentUser.email,
+    );
+    if (unread.length === 0) return;
+
+    const ids = unread.map(message => message.id).filter(Boolean);
+    const directResults = await Promise.all(ids.map(id =>
+      supabase.from("MessageChat").update({ read: true, is_read: true }).eq("id", id),
+    ));
+    const directFailed = directResults.some(result => result.error);
+
+    // Some deployments keep the old owner-only RLS policy on MessageChat.
+    // The authenticated API can then update the read receipt with its service
+    // role while keeping the message visible to both participants.
+    if (directFailed) {
+      try {
+        await apiClient.post("/communication/messages/mark-read", {
+          conversation_id: convId,
+          message_ids: ids,
+        });
+      } catch (error) {
+        console.warn("[Chat] Impossible de synchroniser les accusés de lecture:", error);
+      }
+    }
+
+    setMessages(prev => prev.map(message =>
+      ids.includes(message.id) ? { ...message, read: true, is_read: true } : message,
+    ));
+  }, [convId, currentUser.email]);
+
   // Charger les messages
   const loadMessages = useCallback(async () => {
     try {
@@ -289,10 +340,8 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       for (const m of [...(sent || []), ...(received || [])]) {
         // Ignorer les signaux "typing" (contenu vide, sans pièce jointe)
         if (m.content || m.attachment_url || m.file_url) {
-          // Normaliser attachment_url et file_url
-          if (!m.attachment_url && m.file_url) m.attachment_url = m.file_url;
-          if (!m.file_url && m.attachment_url) m.file_url = m.attachment_url;
-          allById[m.id] = m;
+          const normalized = normalizeChatMessage(m);
+          allById[normalized.id] = normalized;
         }
       }
       const filtered = Object.values(allById).sort((a, b) => new Date(a.created_at || a.created_date) - new Date(b.created_at || b.created_date));
@@ -304,16 +353,11 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         ? `messages_${currentUser.email}_${conversation.conversation_id}`
         : null;
       mergePageCache(k, { messages: filtered });
-      // Mark as read — await all updates so conversations list reflects changes
-      const markPromises = filtered
-        .filter(m => !m.read && !m.is_read && m.receiver_email === currentUser.email)
-        .map(m => supabase.from("MessageChat").update({ read: true, is_read: true }).eq("id", m.id));
-      if (markPromises.length > 0) {
-        await Promise.all(markPromises);
-      }
+      // Mark as read — await all updates so the sender receives the blue ticks.
+      await markMessagesAsRead(filtered);
     } catch (e) { console.error("[Chat] loadMessages:", e); }
     setLoading(false);
-  }, [conversation.other_email, conversation.conversation_id, currentUser.email]);
+  }, [conversation.other_email, conversation.conversation_id, currentUser.email, markMessagesAsRead]);
 
   useEffect(() => { loadMessages(); }, [loadMessages]);
 
@@ -331,7 +375,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         sender_email: currentUser.email,
         receiver_email: conversation.other_email,
         content: JSON.stringify({ type: "offer_card", ...offer }),
-        attachment_url: offer.image_url || "",
+        file_url: offer.image_url || "",
         read: false,
         is_read: false,
       });
@@ -357,30 +401,37 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         const isRelevant = (m.sender_email === currentUser.email && m.receiver_email === conversation.other_email) ||
           (m.sender_email === conversation.other_email && m.receiver_email === currentUser.email);
         if (!isRelevant) return;
+        const normalized = normalizeChatMessage(m);
         // Signal "typing" = ligne sans contenu ni pièce jointe
-        if (!m.content && !m.attachment_url && !m.file_url) {
+        if (!normalized.content && !normalized.attachment_url && !normalized.file_url) {
           setOtherTyping(true);
           clearTimeout(typingTimeoutRef.current);
           typingTimeoutRef.current = setTimeout(() => setOtherTyping(false), 3000);
-          supabase.from("MessageChat").delete().eq("id", m.id).then(() => {}, () => {});
+          supabase.from("MessageChat").delete().eq("id", normalized.id).then(() => {}, () => {});
           return;
         }
-        if (msgIdsRef.current.has(m.id)) return;
-        msgIdsRef.current.add(m.id);
-        // Normaliser attachment_url et file_url
-        if (!m.attachment_url && m.file_url) m.attachment_url = m.file_url;
-        if (!m.file_url && m.attachment_url) m.file_url = m.attachment_url;
+        if (msgIdsRef.current.has(normalized.id)) return;
+        msgIdsRef.current.add(normalized.id);
         setMessages(prev => {
-          // Vérifier si le message existe déjà (optimistic insert)
-          const exists = prev.some(msg => msg.id === m.id || (msg.sender_email === m.sender_email && msg.receiver_email === m.receiver_email && msg.content === m.content && msg.created_at === m.created_at));
-          if (exists) return prev;
-          return [...prev, m];
+          // Remplacer l'entrée optimiste au lieu de créer un doublon lorsque
+          // Realtime arrive avant la réponse de l'insert.
+          const existingIndex = prev.findIndex(msg => msg.id === normalized.id || sameChatMessage(msg, normalized));
+          if (existingIndex < 0) return [...prev, normalized];
+          return prev.map((msg, index) => index === existingIndex ? { ...msg, ...normalized } : msg);
         });
         // Mark incoming messages as read immediately
-        if (m.receiver_email === currentUser.email) {
-          supabase.from("MessageChat").update({ read: true, is_read: true }).eq("id", m.id).then(() => {}, () => {});
+        if (normalized.receiver_email === currentUser.email) {
+          markMessagesAsRead([normalized]);
         }
         setOtherTyping(false);
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "MessageChat" }, (payload) => {
+        const normalized = normalizeChatMessage(payload.new);
+        if (!normalized?.id) return;
+        const isRelevant = (normalized.sender_email === currentUser.email && normalized.receiver_email === conversation.other_email) ||
+          (normalized.sender_email === conversation.other_email && normalized.receiver_email === currentUser.email);
+        if (!isRelevant) return;
+        setMessages(prev => prev.map(message => message.id === normalized.id ? { ...message, ...normalized } : message));
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "MessageChat", filter: `conversation_id=eq.${convId}` }, (payload) => {
         const old = payload.old;
@@ -389,7 +440,7 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       .subscribe();
     channelRef.current = channel;
     return () => { supabase.removeChannel(channel); clearTimeout(typingTimeoutRef.current); };
-  }, [convId, currentUser.email]);
+  }, [convId, conversation.other_email, currentUser.email, markMessagesAsRead]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
@@ -470,19 +521,34 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       created_at: now, updated_at: now,
     };
 
+    // The deployed MessageChat table can still be on the legacy schema,
+    // where `type`, `attachment_url` and `updated_at` are not available.
+    // Keep the rich shape locally for the UI, but persist only the stable
+    // columns so a sent message is never removed after the insert response.
+    const databasePayload = {
+      conversation_id: payload.conversation_id,
+      sender_email: payload.sender_email,
+      receiver_email: payload.receiver_email,
+      content: payload.content,
+      file_url: payload.file_url,
+      is_read: payload.is_read,
+      read: payload.read,
+      created_at: payload.created_at,
+    };
+
     // Optimistic insert
     const tempId = `tmp_${Date.now()}`;
     msgIdsRef.current.add(tempId);
     setMessages(prev => [...prev, { ...payload, id: tempId }]);
 
-    const { data, error } = await supabase.from("MessageChat").insert(payload).select().single();
+    const { data, error } = await supabase.from("MessageChat").insert(databasePayload).select().maybeSingle();
     if (error) {
       console.error("Send error:", error);
       msgIdsRef.current.delete(tempId);
       setMessages(prev => prev.filter(m => m.id !== tempId));
     } else if (data) {
       msgIdsRef.current.add(data.id);
-      setMessages(prev => prev.map(m => m.id === tempId ? data : m));
+      setMessages(prev => prev.map(m => m.id === tempId ? { ...m, ...normalizeChatMessage(data), type: m.type } : m));
     }
     setSending(false);
 
@@ -685,8 +751,8 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
                   <div className={`flex items-center gap-1 mt-0.5 px-1 ${isMe ? "flex-row-reverse" : ""}`}>
                     <span className="text-[9px] text-gray-400">{timeAgo(m.created_at || m.created_date)}</span>
                     {isMe && (
-                      <span className={`text-[11px] font-bold ${m.read ? "text-blue-500" : "text-gray-400"}`}>
-                        {m.read ? "✓✓" : "✓✓"}
+                      <span className={`text-[11px] font-bold ${isMessageRead(m) ? "text-blue-500" : "text-gray-400"}`} aria-label={isMessageRead(m) ? "Message lu" : "Message envoyé"}>
+                        {isMessageRead(m) ? "✓✓" : "✓"}
                       </span>
                     )}
                   </div>
