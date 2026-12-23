@@ -7,7 +7,7 @@ import { fetchShopifyProducts } from "@/api/shopifyClient";
 import { useState, useRef, useEffect, Component } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Wand2, Camera, ImageIcon, Download,
+  ArrowLeft, ArrowRight, Wand2, Camera, Download,
   Sun, Contrast, Droplets, RefreshCw, X, Heart, Search,
   ShoppingCart, Check, Sparkles, Shirt, Repeat2, Clock,
   FlipHorizontal, RotateCw
@@ -20,7 +20,7 @@ import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useTheme } from "@/hooks/useTheme";
 import { saveGeneratedImage } from "@/lib/saveGeneratedImage";
-import { productImageUrl, searchProductsByImage } from '@/lib/visualProductSearch';
+import { searchProductsByImage } from '@/lib/visualProductSearch';
 import { clearTemporaryPhoto, rememberTemporaryPhoto, readTemporaryPhoto } from '@/lib/temporaryPhoto';
 
 function imageUrl(value) {
@@ -574,7 +574,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
-  const { addToCart } = useCartSync();
+  const { addToCart, adding } = useCartSync();
   const [justAdded, setJustAdded] = useState(false);
   const [comparePos, setComparePos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
@@ -583,7 +583,11 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
 
   // Pré-sélectionner le produit depuis ProduitDetail
   useEffect(() => {
-    if (preSelectedProduct) setSelectedProduct(preSelectedProduct);
+    if (preSelectedProduct) {
+      setSelectedProduct(preSelectedProduct);
+      const preferredOptions = preSelectedProduct.selectedOptions || preSelectedProduct.variantOptions || {};
+      if (Object.keys(preferredOptions).length) setSelectedOptions(preferredOptions);
+    }
   }, [preSelectedProduct]);
 
   // Re-analyser si le produit change alors qu'une photo est déjà chargée
@@ -694,6 +698,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
     id: selectedProduct.id,
     variant_id: selectedVariant?.id || selectedProduct.variant_id,
     shopify_product_id: selectedProduct.id,
+    selectedVariant,
     variant: selectedVariantLabel,
     price: selectedVariant?.price ?? selectedProduct.price,
     img: selectedVariantImage,
@@ -742,9 +747,9 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
         category: mode === "tenue" ? "outfit" : selectedProduct.category || "article",
         target_area: "silhouette complète",
         operation: mode === "tenue" ? "outfit_styling" : "style_change",
-        variant_id: selectedVariant?.id || null,
+        variant_id: selectedVariant?.id || selectedProduct.variant_id || null,
         variant_options: selectedOptions,
-        variant_label: selectedVariantLabel,
+        variant_label: selectedVariantLabel || selectedProduct.variant || "",
       }, { signal: controller.signal, onProgress: job => setJobStatus(job.status) });
       const res = await apiCall;
       setLoading(false);
@@ -873,8 +878,10 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
               <p className="text-[15px] font-black text-primary mt-0.5">{selectedVariant?.price ?? selectedProduct.price}€</p>
             </div>
             <button
-              onClick={async () => { const added = await addToCart(cartProduct); if (added) { setJustAdded(true); setTimeout(() => setJustAdded(false), 1500); } }}
-              className="flex items-center gap-2 bg-primary text-white text-[11px] font-black px-4 py-2.5 rounded-xl active:scale-95 shadow-md shadow-primary/30">
+              type="button"
+              disabled={Boolean(adding)}
+              onClick={async event => { event.preventDefault(); event.stopPropagation(); const added = await addToCart(cartProduct); if (added) { setJustAdded(true); setTimeout(() => setJustAdded(false), 1500); } }}
+              className="flex items-center gap-2 bg-primary text-white text-[11px] font-black px-4 py-2.5 rounded-xl active:scale-95 shadow-md shadow-primary/30 disabled:cursor-wait disabled:opacity-70">
               {justAdded ? <Check className="w-4 h-4" /> : <ShoppingCart className="w-3.5 h-3.5" />}
               {justAdded ? "Ajouté !" : "Panier"}
             </button>

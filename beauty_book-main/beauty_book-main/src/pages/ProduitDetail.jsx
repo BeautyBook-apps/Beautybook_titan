@@ -628,6 +628,9 @@ export default function ProduitDetail() {
           images: galleryImages.map(image => image?.url || image).filter(Boolean),
           brand: product.vendor || "",
           category: product.category || product.productType || "",
+          variant_id: selectedVariant?.id || null,
+          variant: selectedVariant?.title || "",
+          selectedOptions,
         } } })}
           className="w-full flex items-center gap-3 bg-gradient-to-r from-orange-50 to-yellow-50 border border-orange-200 rounded-2xl px-4 py-3.5 active:scale-95 transition-all mb-1">
           <div className="w-10 h-10 bg-primary rounded-2xl flex items-center justify-center shadow-md shadow-primary/30 shrink-0"><Wand2 className="w-5 h-5 text-white" /></div>
