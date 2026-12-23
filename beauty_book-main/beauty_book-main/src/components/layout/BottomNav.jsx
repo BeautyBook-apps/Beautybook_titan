@@ -149,7 +149,7 @@ export default function BottomNav() {
         className="flex-1 flex flex-col items-center justify-center gap-1 active:scale-90 transition-all"
       >
         <Scissors className={iconClass(currentTab === "services")} strokeWidth={currentTab === "services" ? 2.5 : 1.8} />
-        <span className={labelClass(currentTab === "services")}>Services</span>
+        <span className={labelClass(currentTab === "services")}>Prestations</span>
       </button>
 
       {/* Central AI button */}

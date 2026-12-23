@@ -18,7 +18,7 @@ const saveHomeConfig = (cfg) => {
   localStorage.setItem("bb_home_config", JSON.stringify(cfg));
 };
 
-// ── Onglet Styles ─────────────────────────────────────────────────────────────
+// ── Onglet Inspirations ──────────────────────────────────────────────────────
 function StylesTab() {
   const [styles, setStyles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,15 +86,15 @@ function StylesTab() {
   return (
     <div className="space-y-4">
       <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
-        <p className="text-blue-700 text-[12px] font-bold">🎨 Gérez les styles de l'onglet <strong>STYLES</strong>. ⭐ = mis en avant.</p>
+        <p className="text-blue-700 text-[12px] font-bold">🎨 Gérez les inspirations de l'onglet <strong>INSPIRATION</strong>. ⭐ = mise en avant.</p>
       </div>
       <button onClick={() => setCreating(v => !v)}
         className="flex items-center gap-2 bg-primary text-white px-4 py-3 rounded-xl text-[13px] font-black active:scale-95 transition-all">
-        <Plus className="w-4 h-4" /> Ajouter un style
+        <Plus className="w-4 h-4" /> Ajouter une inspiration
       </button>
       {creating && (
         <form onSubmit={createStyle} className="bg-white rounded-2xl p-5 border border-gray-200 space-y-3 shadow-sm">
-          <h3 className="text-gray-900 text-[15px] font-black">Nouveau style</h3>
+          <h3 className="text-gray-900 text-[15px] font-black">Nouvelle inspiration</h3>
           <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre *" required className={inputCls} />
           <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description" rows={2} className={`${inputCls} resize-none`} />
           <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className={inputCls}>
@@ -138,7 +138,7 @@ function StylesTab() {
           </button>
         ))}
       </div>
-      <p className="text-gray-500 text-[12px]">{filtered.length} style(s)</p>
+      <p className="text-gray-500 text-[12px]">{filtered.length} inspiration(s)</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {filtered.map(s => (
           <div key={s.id} className="bg-white rounded-2xl overflow-hidden border border-gray-200 shadow-sm">
@@ -173,12 +173,12 @@ function StylesTab() {
           </div>
         ))}
       </div>
-      {filtered.length === 0 && <p className="text-gray-400 text-center py-10 text-[13px]">Aucun style.</p>}
+      {filtered.length === 0 && <p className="text-gray-400 text-center py-10 text-[13px]">Aucune inspiration.</p>}
     </div>
   );
 }
 
-// ── Onglet Services ───────────────────────────────────────────────────────────
+// ── Onglet Prestations ────────────────────────────────────────────────────────
 function ServicesTab() {
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -235,15 +235,15 @@ function ServicesTab() {
   return (
     <div className="space-y-4">
       <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3">
-        <p className="text-green-700 text-[12px] font-bold">✂️ Gérez les services affichés dans l'onglet <strong>SERVICES</strong>.</p>
+        <p className="text-green-700 text-[12px] font-bold">✂️ Gérez les prestations affichées dans l'onglet <strong>PRESTATIONS</strong>.</p>
       </div>
       <button onClick={() => { setCreating(v => !v); setEditingId(null); setForm({ title: "", description: "", category: "Coiffure", price: "", duration_min: 60, status: "actif" }); }}
         className="flex items-center gap-2 bg-primary text-white px-4 py-3 rounded-xl text-[13px] font-black active:scale-95 transition-all">
-        <Plus className="w-4 h-4" /> Ajouter un service
+        <Plus className="w-4 h-4" /> Ajouter une prestation
       </button>
       {creating && (
         <form onSubmit={saveService} className="bg-white rounded-2xl p-5 border border-gray-200 space-y-3 shadow-sm">
-          <h3 className="text-gray-900 text-[15px] font-black">{editingId ? "Modifier le service" : "Nouveau service"}</h3>
+          <h3 className="text-gray-900 text-[15px] font-black">{editingId ? "Modifier la prestation" : "Nouvelle prestation"}</h3>
           <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Titre *" required className={inputCls} />
           <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Description" rows={2} className={`${inputCls} resize-none`} />
           <div className="grid grid-cols-2 gap-3">
@@ -273,7 +273,7 @@ function ServicesTab() {
           </button>
         ))}
       </div>
-      <p className="text-gray-500 text-[12px]">{filtered.length} service(s)</p>
+      <p className="text-gray-500 text-[12px]">{filtered.length} prestation(s)</p>
       <div className="space-y-2">
         {filtered.map(s => (
           <div key={s.id} className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm flex items-center gap-3">
@@ -297,7 +297,7 @@ function ServicesTab() {
             </div>
           </div>
         ))}
-        {filtered.length === 0 && <p className="text-gray-400 text-center py-10 text-[13px]">Aucun service.</p>}
+        {filtered.length === 0 && <p className="text-gray-400 text-center py-10 text-[13px]">Aucune prestation.</p>}
       </div>
     </div>
   );
@@ -764,8 +764,8 @@ function EspacesProTab() {
 
 // ── Composant principal ───────────────────────────────────────────────────────
 const TABS = [
-  { id: "styles", label: "🎨 Styles" },
-  { id: "services", label: "✂️ Services" },
+  { id: "styles", label: "🎨 Inspiration" },
+  { id: "services", label: "✂️ Prestations" },
   { id: "salons", label: "🏠 Salons" },
   { id: "particuliers", label: "👤 Particuliers" },
   { id: "recommandes", label: "⭐ Recommandés" },
@@ -780,7 +780,7 @@ export default function AdminExplorer() {
   return (
     <div className="space-y-4 max-w-3xl">
       <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
-        <p className="text-gray-700 text-[12px] font-bold">🔍 Gérez ici tout le contenu de la page <strong>Explorer (Services & Salons)</strong> et les sections de la <strong>page d'accueil</strong>.</p>
+        <p className="text-gray-700 text-[12px] font-bold">🔍 Gérez ici tout le contenu de la page <strong>Explorer (Prestations & Salons)</strong> et les sections de la <strong>page d'accueil</strong>.</p>
       </div>
 
       {/* Tabs scrollable */}

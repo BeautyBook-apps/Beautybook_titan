@@ -54,10 +54,10 @@ function VideoThumb({ src, className, alt }) {
 // ── Filter Tab Bar ─────────────────────────────────────────────────────────────
 const ENTITY_TABS = [
   { id: "all", label: "Tout" },
-  { id: "services", label: "Services" },
+  { id: "services", label: "Prestations" },
   { id: "salons", label: "Salons" },
   { id: "particuliers", label: "Particuliers" },
-  { id: "styles", label: "Styles" },
+  { id: "styles", label: "Inspiration" },
   { id: "bundles", label: "Bundles" },
 ];
 
@@ -205,7 +205,7 @@ export default function Services() {
           <div>
             <h1 className="text-[28px] font-black text-gray-900 leading-none tracking-tight">Explorer</h1>
             <p className="text-[11px] font-black uppercase tracking-widest mt-0.5" style={{ color: "#FF6B00" }}>
-              • Services · Salons · Styles
+              • Prestations · Salons · Inspiration
             </p>
           </div>
           <button onClick={() => navigate("/notifications")}
@@ -219,7 +219,7 @@ export default function Services() {
           <div className="flex-1 flex items-center gap-3 bg-gray-50 border border-gray-100 rounded-2xl px-4 py-3.5">
             <Search className="w-4 h-4 shrink-0" style={{ color: "#FF6B00" }} />
             <input value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Services, salons, styles..."
+              placeholder="Prestations, salons, inspirations..."
               className="flex-1 bg-transparent text-[14px] text-gray-700 outline-none placeholder:text-gray-400 font-medium" />
             {search && (
               <button onClick={() => setSearch("")} className="text-gray-300 hover:text-gray-500">
@@ -311,14 +311,14 @@ export default function Services() {
       {/* ── Content Sections ── */}
       <div className="space-y-8 pb-4">
 
-        {/* ── Styles ── */}
+                {/* ── Inspiration ── */}
         {(activeTab === "all" || activeTab === "styles") && (
           <section>
             <div className="px-5 flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 <span className="text-[16px]">✨</span>
                 <h2 className="text-[14px] font-black text-gray-900">
-                  Styles{activeCategory ? ` · ${activeCategory.label}` : ""}
+                  Inspiration{activeCategory ? ` · ${activeCategory.label}` : ""}
                 </h2>
               </div>
               <button onClick={() => goToServicesSalons("STYLES")}
@@ -332,7 +332,7 @@ export default function Services() {
               </div>
             ) : filteredStyles.length === 0 ? (
               <div className="px-5 py-6 text-center">
-                <p className="text-[12px] font-black text-gray-300 uppercase tracking-widest">Aucun style trouvé</p>
+                <p className="text-[12px] font-black text-gray-300 uppercase tracking-widest">Aucune inspiration trouvée</p>
               </div>
             ) : (
               <div className="flex gap-3 overflow-x-auto hide-scrollbar px-5 pb-1">
@@ -356,14 +356,14 @@ export default function Services() {
           </section>
         )}
 
-        {/* ── Services ── */}
+        {/* ── Prestations ── */}
         {(activeTab === "all" || activeTab === "services") && (
           <section className="px-5">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Flame className="w-4 h-4" style={{ color: "#FF6B00" }} />
                 <h2 className="text-[14px] font-black text-gray-900">
-                  Services{activeCategory ? ` · ${activeCategory.label}` : ""}
+                  Prestations{activeCategory ? ` · ${activeCategory.label}` : ""}
                 </h2>
               </div>
               <button onClick={() => goToServicesSalons("SERVICES")}
@@ -376,7 +376,7 @@ export default function Services() {
                 {[1, 2].map(i => <div key={i} className="h-24 bg-gray-100 rounded-2xl animate-pulse" />)}
               </div>
             ) : filteredServices.length === 0 ? (
-              <p className="text-[12px] font-black text-gray-300 uppercase tracking-widest text-center py-4">Aucun service trouvé</p>
+              <p className="text-[12px] font-black text-gray-300 uppercase tracking-widest text-center py-4">Aucune prestation trouvée</p>
             ) : (
               <div className="space-y-3">
                 {filteredServices.map(s => {

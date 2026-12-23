@@ -30,7 +30,7 @@ import {
   CalendarCheck, Megaphone, LogOut, Menu, X, PlusSquare,
   Radio, Palette, UserCheck, Bell, Star, Home, ChevronRight,
   BookOpen, Truck, Building2, Compass, Store, ShoppingBasket, CreditCard, Type, MessageSquare, Gift,
-  Search, ShieldAlert, Sparkles, BarChart3
+  Search, Sparkles, BarChart3
 } from "lucide-react";
 
 const NAV_GROUPS = [
@@ -55,7 +55,7 @@ const NAV_GROUPS = [
     label: "Contenu & Modération",
     items: [
       { id: "home", label: "Page d'accueil App", icon: Home },
-      { id: "styles", label: "Styles & Tendances", icon: Palette },
+      { id: "styles", label: "Inspiration & Tendances", icon: Palette },
       { id: "publications", label: "Publications & Posts", icon: PlusSquare },
       { id: "reels", label: "Modération Réels", icon: Video },
       { id: "lives", label: "Lives / Directs", icon: Radio },
@@ -66,7 +66,7 @@ const NAV_GROUPS = [
   {
     label: "Services & Business",
     items: [
-      { id: "services", label: "Catalogue Services", icon: Scissors },
+      { id: "services", label: "Catalogue Prestations", icon: Scissors },
       { id: "commandes", label: "Commandes Produits", icon: ShoppingBag },
       { id: "reservations", label: "Réservations RDV", icon: CalendarCheck },
       { id: "boutique", label: "Boutique Officielle", icon: ShoppingBasket },

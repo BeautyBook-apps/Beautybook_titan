@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useLocation as useRouterLocation, useNavigate } from "react-router-dom";
 import { useThemeBg } from "@/hooks/useTheme";
 import { useAuth } from "@/lib/AuthContext";
-import { Search, Heart, Clock, MapPin, Share2, MessageSquare, Star, X, SlidersHorizontal, Play, Tag, Volume2, VolumeX, Sparkles, Palette, Scissors, Store, User, Zap, Users, LayoutGrid, Droplets, Calendar, Building2, UserCheck, Package, Paintbrush, Gem, Hand, Leaf, Crown, Waves, Eye, Footprints, PenTool, Circle, ArrowUpRight, ArrowRight, Map as MapIcon, Camera, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Search, Heart, Clock, MapPin, Share2, MessageSquare, Star, X, SlidersHorizontal, Play, Tag, Volume2, VolumeX, Sparkles, Palette, Scissors, Store, User, Zap, Users, LayoutGrid, Droplets, Calendar, Building2, UserCheck, Package, Gem, Leaf, Crown, Waves, ArrowUpRight, ArrowRight, Map as MapIcon, Camera, Image as ImageIcon, Loader2 } from "lucide-react";
 import ProfilSheet from "@/components/salons/ProfilSheet";
 import { entities, uploadFile } from '@/api/entities';
 import apiClient from '@/lib/apiClient';
@@ -22,6 +22,7 @@ import { useLocation } from '@/contexts/LocationContext';
 import { isOpenNow } from "@/lib/hours";
 import { isProfilParticulier, isProfilSalon } from "@/lib/annonces";
 import { SALON_CATEGORIES, SERVICE_STYLE_CATEGORIES, SERVICE_QUICK_FILTERS } from "@/lib/categories";
+import { BEAUTY_CATEGORY_ICONS } from "@/components/home/CategoryIcons";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import './Recherche.css';
 import './ServicesSalons.css';
@@ -2749,8 +2750,8 @@ function BundlesTab() {
     { label: "Tous les bundles", icon: LayoutGrid },
     { label: "Coiffure", icon: Scissors },
     { label: "Soin", icon: Droplets },
-    { label: "Ongles", icon: Sparkles },
-    { label: "Maquillage", icon: Palette },
+    { label: "Ongles", icon: BEAUTY_CATEGORY_ICONS.ongles },
+    { label: "Maquillage", icon: BEAUTY_CATEGORY_ICONS.maquillage },
   ];
 
   const sortOptions = [
@@ -2912,19 +2913,19 @@ function BundlesTab() {
 
 // Onglets principaux (style page Recherche : pastille icône + label)
 const TAB_META = [
-  { id: "STYLES", label: "Styles", Icon: Palette },
+  { id: "STYLES", label: "Inspiration", Icon: Palette },
   { id: "SERVICES", label: "Services", Icon: Scissors },
   { id: "BUNDLES", label: "Bundles", Icon: Package },
-  { id: "SALONS", label: "Salons", Icon: Building2 },
-  { id: "PARTICULIERS", label: "Particuliers", Icon: UserCheck },
+  { id: "SALONS", label: "Salons", Icon: Store },
+  { id: "PARTICULIERS", label: "Particuliers", Icon: User },
 ];
 
 // Icônes des pastilles de catégories (style page Recherche)
 const CAT_ICONS = {
-  "Tous": Sparkles, "Coiffure": Scissors, "Maquillage": Paintbrush, "Ongles": Gem,
-  "Perruque": Sparkles, "Tresses": Waves, "Extensions": Sparkles, "Pédicure": Footprints,
-  "Soin": Droplets, "Barbe": Zap, "Massage": Hand, "Épilation": Sparkles,
-  "Cils & Sourcils": Eye, "Spa & Bien-être": Heart, "Tatouage": PenTool, "Piercing": Circle,
+  "Tous": Sparkles, "Coiffure": Scissors, "Maquillage": BEAUTY_CATEGORY_ICONS.maquillage, "Ongles": BEAUTY_CATEGORY_ICONS.ongles,
+  "Perruque": BEAUTY_CATEGORY_ICONS.perruque, "Tresses": BEAUTY_CATEGORY_ICONS.tresses, "Extensions": BEAUTY_CATEGORY_ICONS.extensions, "Pédicure": BEAUTY_CATEGORY_ICONS.pedicure,
+  "Soin": BEAUTY_CATEGORY_ICONS.soin, "Barbe": BEAUTY_CATEGORY_ICONS.barbe, "Massage": BEAUTY_CATEGORY_ICONS.massage, "Épilation": BEAUTY_CATEGORY_ICONS.epilation,
+  "Cils & Sourcils": BEAUTY_CATEGORY_ICONS.cils, "Spa & Bien-être": BEAUTY_CATEGORY_ICONS.spa, "Tatouage": BEAUTY_CATEGORY_ICONS.tatouage, "Piercing": BEAUTY_CATEGORY_ICONS.piercing,
   "Prestige": Gem, "Luxe": Crown, "Bio": Leaf, "Moderne": Zap, "Classique": Star,
 };
 
@@ -3263,7 +3264,7 @@ export default function ServicesSalons() {
         <div className="services-page-toolbar">
           <div className="services-page-heading">
             <span className="services-page-kicker">BeautyBook</span>
-            <span className="services-page-context">Explorer les styles et prestations</span>
+            <span className="services-page-context">Explorer les inspirations et prestations</span>
           </div>
           <button type="button" aria-label={searchOpen ? "Fermer la recherche" : "Ouvrir la recherche"} aria-expanded={searchOpen} onClick={() => setSearchOpen(previous => !previous)} className={`services-search-trigger ${searchOpen ? "active" : ""}`}>
             <Search size={21} aria-hidden="true" />
@@ -3274,8 +3275,8 @@ export default function ServicesSalons() {
           <div className="services-search-controls">
             <label className="discovery-query flex-1">
               <Search size={19} aria-hidden="true" />
-              <span className="sr-only">Rechercher un style, un service ou une catégorie</span>
-              <input autoFocus type="search" value={search} onChange={event => { setSearch(event.target.value); setVisualSearch(null); }} placeholder="Styles, services, catégories..." />
+            <span className="sr-only">Rechercher une inspiration, une prestation ou une catégorie</span>
+            <input autoFocus type="search" value={search} onChange={event => { setSearch(event.target.value); setVisualSearch(null); }} placeholder="Inspirations, prestations, catégories..." />
             </label>
             <input ref={imageSearchInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleImageSearch} />
             <button type="button" onClick={() => imageSearchInputRef.current?.click()} aria-label="Rechercher par image" title="Rechercher par image" className="services-image-search-button">
@@ -3291,7 +3292,7 @@ export default function ServicesSalons() {
 
         {/* Onglets principaux */}
         <div className="discovery-entity-tabs-container">
-          <div className="discovery-entity-tabs" role="tablist" aria-label="Onglets Services et Salons">
+          <div className="discovery-entity-tabs" role="tablist" aria-label="Onglets Inspirations, Prestations et Salons">
             {TAB_META.map(({ id, label, Icon }) => (
               <button
                 key={id}
@@ -3319,7 +3320,7 @@ export default function ServicesSalons() {
             extras={activeTab === "STYLES" ? SERVICE_QUICK_FILTERS.map(item => ({
               id: item.id,
               label: item.label,
-              Icon: item.id === "type_cheveux" ? Scissors : item.id === "type_peau" ? Droplets : Sparkles,
+              Icon: item.id === "type_cheveux" ? Waves : item.id === "type_peau" ? Droplets : SlidersHorizontal,
             })) : []}
             extraActive={activeTab === "STYLES" ? styleQuickFilter : null}
             onExtraChange={id => {

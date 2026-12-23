@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { X, SlidersHorizontal, Star, Check, MapPin, Navigation, Search } from "lucide-react";
+import { X, SlidersHorizontal, Star, Check, MapPin, Search } from "lucide-react";
 import { loadAppleMaps } from "@/lib/appleMaps";
 
 const CATEGORIES = ["Tout", "Coiffure", "Esthétique", "Beauté", "Nails", "Massage", "Spa", "Maquillage", "Barbe", "Sourcils"];
@@ -11,10 +11,10 @@ const SORT_OPTIONS = [
   { key: "recent", label: "Récemment ajouté", icon: "🆕" },
 ];
 const SEARCH_TYPES = [
-  { key: "services", label: "Services", icon: "💆" },
+  { key: "services", label: "Prestations", icon: "💆" },
   { key: "salons", label: "Salons", icon: "🏢" },
   { key: "particuliers", label: "Particuliers", icon: "👤" },
-  { key: "styles", label: "Styles", icon: "🎨" },
+  { key: "styles", label: "Inspiration", icon: "🎨" },
   { key: "bundles", label: "Bundles", icon: "💬" },
 ];
 const AVAILABILITY_OPTIONS = [

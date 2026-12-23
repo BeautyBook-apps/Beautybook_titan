@@ -561,10 +561,10 @@ export default function Home() {
         </div>
       </div>
 
-      {/* ── Styles Tendance ── */}
+      {/* ── Inspiration Tendance ── */}
       {stylesTendance.length > 0 && (
         <div className="mx-4 rounded-3xl px-4 py-5 mb-2" style={{ background: sectionBg }}>
-          <SectionTitle title="Styles Tendance" action="Voir tout" onAction={() => navigate("/services-salons?tab=STYLES")} />
+          <SectionTitle title="Inspiration Tendance" action="Voir tout" onAction={() => navigate("/services-salons?tab=STYLES")} />
           <div className="grid grid-cols-2 gap-3">
             {stylesTendance.slice(0, 4).map(style => {
               const image = style.image_url || (style.images && style.images[0]) || "";
