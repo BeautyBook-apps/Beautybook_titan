@@ -1,5 +1,5 @@
 import { useRef, useCallback } from "react";
-import { supabase } from '@/api/supabaseClient';
+import { insertCallSignal } from '@/lib/callSignals';
 
 const ICE_SERVERS = {
   iceServers: [
@@ -28,7 +28,7 @@ export function useWebRTC({ callId, localStreamRef, onRemoteStream, onEnd }) {
     pc.onicecandidate = async (event) => {
       if (event.candidate) {
         try {
-          await supabase.from("call_signals").insert({
+          await insertCallSignal({
             call_id: callIdRef.current || "",
             caller_email: "_ice_",
             callee_email: "_ice_",
@@ -66,7 +66,8 @@ export function useWebRTC({ callId, localStreamRef, onRemoteStream, onEnd }) {
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
   }, []);
 
-  const createOffer = useCallback(async (stream) => {
+  const createOffer = useCallback(async (stream, overrideCallId) => {
+    if (overrideCallId) callIdRef.current = overrideCallId;
     const pc = createPC();
     addLocalTracks(pc, stream);
     const offer = await pc.createOffer();
@@ -74,7 +75,8 @@ export function useWebRTC({ callId, localStreamRef, onRemoteStream, onEnd }) {
     return offer;
   }, [createPC, addLocalTracks]);
 
-  const createAnswer = useCallback(async (stream, offerSDP) => {
+  const createAnswer = useCallback(async (stream, offerSDP, overrideCallId) => {
+    if (overrideCallId) callIdRef.current = overrideCallId;
     const pc = createPC();
     addLocalTracks(pc, stream);
     await pc.setRemoteDescription(new RTCSessionDescription(offerSDP));

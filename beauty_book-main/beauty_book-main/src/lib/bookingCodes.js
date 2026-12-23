@@ -95,6 +95,24 @@ export async function sendReservationEmail(type, payload) {
   const { data, error } = await supabase.functions.invoke("send-reservation-email", {
     body: { type, ...payload },
   });
-  if (error) throw error;
-  return data;
+  if (!error) return data;
+
+  // Fallback Netlify : utile lorsque la fonction Supabase n'est pas encore
+  // déployée ou lorsque son secret Resend n'est pas disponible. Le rendez-vous
+  // reste confirmé même si l'email rencontre un problème temporaire.
+  const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: {} }));
+  const response = await fetch('/api/reservation-email', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(sessionData?.session?.access_token
+        ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+        : {}),
+    },
+    body: JSON.stringify({ type, ...payload }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const fallbackData = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(fallbackData?.error || error.message || 'L’email n’a pas pu être envoyé.');
+  return fallbackData;
 }

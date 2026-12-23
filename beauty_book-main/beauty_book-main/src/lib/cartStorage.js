@@ -34,6 +34,10 @@ export function readCartCount() {
   }
 }
 
+export function countCartItems(rows) {
+  return (Array.isArray(rows) ? rows : []).reduce((total, row) => total + Math.max(0, Number(row?.quantity) || 0), 0);
+}
+
 export function saveCartRows(rows) {
   const safeRows = Array.isArray(rows) ? rows : [];
   globalThis[MEMORY_CART_KEY] = safeRows;
@@ -42,7 +46,7 @@ export function saveCartRows(rows) {
   } catch {
     // Le panier en mémoire permet de continuer le parcours sans bloquer l’achat.
   }
-  saveCartCount(safeRows.length);
+  saveCartCount(countCartItems(safeRows));
   return safeRows;
 }
 

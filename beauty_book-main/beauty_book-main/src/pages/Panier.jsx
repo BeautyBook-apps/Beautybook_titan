@@ -6,7 +6,7 @@ import { apiClient } from '@/lib/apiClient';
 import { supabase } from '@/api/supabaseClient';
 import { createShopifyCheckout, fetchShopifyProducts } from '@/api/shopifyClient';
 import { useTheme } from '@/hooks/useTheme';
-import { notifyCartUpdated, readCartRows, saveCartCount, saveCartRows } from '@/lib/cartStorage';
+import { countCartItems, notifyCartUpdated, readCartRows, saveCartCount, saveCartRows } from '@/lib/cartStorage';
 import './Recherche.css';
 import './Panier.css';
 
@@ -57,7 +57,7 @@ export default function Panier() {
 
   function save(rows, localRows = null) {
     setItems(rows);
-    saveCartCount(rows.length);
+    saveCartCount(countCartItems(rows));
     if (localRows) saveLocal(localRows);
     notifyCartUpdated();
   }
@@ -166,18 +166,19 @@ export default function Panier() {
   }
 
   const subtotal = useMemo(() => items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0), [items]);
+  const totalItems = useMemo(() => countCartItems(items), [items]);
   const unavailable = items.some((item) => item.available === false);
 
   return <div className="discovery-page basket-page font-display">
     <header className="discovery-hero basket-hero">
       <div className="discovery-topline"><span className="discovery-eyebrow"><span className="pulse-dot" />VOTRE ESPACE BOUTIQUE</span><span className="discovery-brand">BeautyBook<span className="brand-dot">.</span></span></div>
-      <div className="discovery-heading"><div><h1>Votre panier<br /><em>prêt à partir.</em></h1><p>Retrouvez vos produits et finalisez votre commande en toute simplicité.</p></div><div className="basket-badge"><ShoppingBag size={20} /><strong>{items.length}</strong><span>article{items.length > 1 ? 's' : ''}</span></div></div>
+      <div className="discovery-heading"><div><h1>Votre panier<br /><em>prêt à partir.</em></h1><p>Retrouvez vos produits et finalisez votre commande en toute simplicité.</p></div><div className="basket-badge"><ShoppingBag size={20} /><strong>{totalItems}</strong><span>article{totalItems > 1 ? 's' : ''}</span></div></div>
     </header>
 
     <main className="discovery-body basket-body">
       {error ? <div className="basket-alert" role="alert"><RefreshCw size={19} /><div><strong>Une petite interruption</strong><p>{error}</p><button onClick={load}>Réessayer</button></div></div> : null}
       {loading && items.length === 0 ? <div className="basket-empty basket-loading" role="status"><LoaderCircle className="spin" size={34} /><h2>Synchronisation de votre panier…</h2><p>Nous récupérons vos articles.</p></div> : items.length === 0 ? <div className="basket-empty"><span className="basket-empty-icon"><ShoppingBag size={40} /></span><p className="discovery-eyebrow">VOTRE SÉLECTION</p><h2>Votre panier est vide</h2><p>Explorez la boutique et ajoutez vos produits préférés.</p><button className="discovery-primary" onClick={() => navigate('/boutique')}>Découvrir la boutique <ChevronRight size={18} /></button></div> : <div className="basket-layout">
-        <section className="basket-items" aria-labelledby="basket-title"><div className="basket-section-head"><div><p className="discovery-eyebrow"><Package size={14} /> MA SÉLECTION</p><h2 id="basket-title">Vos articles <span>{items.length} disponible{items.length > 1 ? 's' : ''}</span></h2></div><button className="basket-refresh" onClick={load} aria-label="Actualiser le panier"><RefreshCw size={17} /></button></div>{guest ? <div className="basket-note"><Check size={18} />Votre sélection est conservée sur cet appareil. Connectez-vous pour la synchroniser.</div> : null}{items.map((item) => <article className="basket-item" key={item.produit_id}><div className="basket-item-image">{item.image_url ? <BeautyImage src={item.image_url} alt="" /> : <Package size={25} />}</div><div className="basket-item-content"><div className="basket-item-top"><div><p className="basket-item-brand">{item.brand || (item.shopify ? 'Boutique partenaire' : 'BeautyBook')}</p><h3>{item.name || 'Produit'}</h3>{item.variant ? <p className="basket-item-variant">{item.variant}</p> : null}</div><strong>{item.price == null ? '—' : money(Number(item.price) * Number(item.quantity))}</strong></div>{item.available === false ? <p className="basket-unavailable">Produit indisponible dans cette quantité.</p> : null}<div className="basket-item-bottom"><div className="basket-quantity"><button aria-label={`Diminuer la quantité de ${item.name}`} disabled={busy === item.produit_id || item.quantity <= 1} onClick={() => update('decrement', item)}><Minus size={16} /></button><span>{item.quantity}</span><button aria-label={`Augmenter la quantité de ${item.name}`} disabled={busy === item.produit_id} onClick={() => update('increment', item)}><Plus size={16} /></button></div><button className="basket-delete" aria-label={`Retirer ${item.name}`} disabled={busy === item.produit_id} onClick={() => update('remove', item)}><Trash2 size={17} /> Retirer</button></div></div></article>)}</section>
+        <section className="basket-items" aria-labelledby="basket-title"><div className="basket-section-head"><div><p className="discovery-eyebrow"><Package size={14} /> MA SÉLECTION</p><h2 id="basket-title">Vos articles <span>{totalItems} disponible{totalItems > 1 ? 's' : ''}</span></h2></div><button className="basket-refresh" onClick={load} aria-label="Actualiser le panier"><RefreshCw size={17} /></button></div>{guest ? <div className="basket-note"><Check size={18} />Votre sélection est conservée sur cet appareil. Connectez-vous pour la synchroniser.</div> : null}{items.map((item) => <article className="basket-item" key={item.produit_id}><div className="basket-item-image">{item.image_url ? <BeautyImage src={item.image_url} alt="" /> : <Package size={25} />}</div><div className="basket-item-content"><div className="basket-item-top"><div><p className="basket-item-brand">{item.brand || (item.shopify ? 'Boutique partenaire' : 'BeautyBook')}</p><h3>{item.name || 'Produit'}</h3>{item.variant ? <p className="basket-item-variant">{item.variant}</p> : null}</div><strong>{item.price == null ? '—' : money(Number(item.price) * Number(item.quantity))}</strong></div>{item.available === false ? <p className="basket-unavailable">Produit indisponible dans cette quantité.</p> : null}<div className="basket-item-bottom"><div className="basket-quantity"><button aria-label={`Diminuer la quantité de ${item.name}`} disabled={busy === item.produit_id || item.quantity <= 1} onClick={() => update('decrement', item)}><Minus size={16} /></button><span>{item.quantity}</span><button aria-label={`Augmenter la quantité de ${item.name}`} disabled={busy === item.produit_id} onClick={() => update('increment', item)}><Plus size={16} /></button></div><button className="basket-delete" aria-label={`Retirer ${item.name}`} disabled={busy === item.produit_id} onClick={() => update('remove', item)}><Trash2 size={17} /> Retirer</button></div></div></article>)}</section>
         <aside className="basket-summary"><p className="discovery-eyebrow"><Truck size={14} /> COMMANDE SÉCURISÉE</p><h2>Récapitulatif</h2><div className="basket-summary-line"><span>Sous-total</span><strong>{money(subtotal)}</strong></div><div className="basket-summary-line"><span>Livraison</span><span className="basket-muted">Calculée à l’étape suivante</span></div><div className="basket-summary-total"><span>Total estimé</span><strong>{money(subtotal)}</strong></div><button className="discovery-primary basket-checkout" disabled={Boolean(busy) || unavailable} onClick={checkout}>{items.some((item) => item.shopify) ? 'Finaliser ma commande' : 'Continuer vers la livraison'} <ChevronRight size={18} /></button><p className="basket-secure"><Check size={16} />Paiement sécurisé.</p></aside>
       </div>}
     </main>

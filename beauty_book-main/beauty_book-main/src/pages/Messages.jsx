@@ -2,8 +2,8 @@ import BeautyImage from '@/components/ui/BeautyImage';
 import { grokChat } from '@/lib/grok';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { ArrowLeft, Send, Search, MessageSquare, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Image, Users } from "lucide-react";
-import { entities } from '@/api/entities';
+import { ArrowLeft, Send, Search, MessageSquare, Trash2, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Scissors, Clock, ChevronRight, PhoneCall, Sparkles, Zap, Image, Users, Mic, Square, AudioLines, Plus, Smile } from "lucide-react";
+import { entities, uploadFile } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { useAuth } from "@/lib/AuthContext";
 import usePullToRefresh from "@/hooks/usePullToRefresh";
@@ -107,12 +107,12 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
   }
 
   return (
-    <div className="divide-y divide-gray-50">
+    <div className="space-y-2 px-3 py-3">
       {conversations.map((conv) => {
         const initials = (conv.other_name || conv.other_email || "?")[0].toUpperCase();
         const isConfirming = confirmId === conv.conversation_id;
         return (
-          <div key={conv.conversation_id} className="relative overflow-hidden">
+          <div key={conv.conversation_id} className="relative overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
             <div className="absolute right-0 top-0 bottom-0 flex items-center">
               {isConfirming ? (
                 <div className="flex h-full">
@@ -129,16 +129,17 @@ function ConversationList({ conversations, loading, onSelect, onDelete }) {
             </div>
             <button
               onClick={() => { setConfirmId(null); onSelect(conv); }}
-              className={`w-full flex items-center gap-3 px-4 py-4 hover:bg-gray-50 active:bg-gray-100 transition-all text-left ${isConfirming ? "pr-44" : "pr-14"}`}
+              className={`w-full flex items-center gap-3 px-4 py-3.5 hover:bg-orange-50/40 active:bg-orange-50 transition-all text-left ${isConfirming ? "pr-44" : "pr-14"}`}
             >
-              <div className="relative shrink-0 w-12 h-12">
+              <div className="relative shrink-0 w-12 h-12 rounded-2xl bg-orange-50 p-0.5">
                 {conv.other_avatar ? (
-                  <BeautyImage src={conv.other_avatar} alt={conv.other_name} className="w-12 h-12 rounded-full object-cover" />
+                  <BeautyImage src={conv.other_avatar} alt={conv.other_name} className="w-full h-full rounded-[14px] object-cover" />
                 ) : (
-                  <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
+                  <div className="w-full h-full bg-white rounded-[14px] flex items-center justify-center">
                     <span className="text-[16px] font-black text-primary">{initials}</span>
                   </div>
                 )}
+                <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
                 {conv.unread > 0 && (
                   <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary rounded-full flex items-center justify-center text-white text-[9px] font-black">{conv.unread}</span>
                 )}
@@ -252,6 +253,12 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
   const msgIdsRef = useRef(new Set());
   const fileInputRef = useRef(null);
   const channelRef = useRef(null);
+  const recorderRef = useRef(null);
+  const recorderStreamRef = useRef(null);
+  const recordingTimerRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const [recording, setRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const convId = conversation.conversation_id;
 
@@ -386,6 +393,12 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
+  useEffect(() => () => {
+    clearInterval(recordingTimerRef.current);
+    recorderStreamRef.current?.getTracks?.().forEach(track => track.stop());
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  }, []);
+
   const sendTypingSignal = () => {
     clearTimeout(typingTimeoutRef.current);
     supabase.from("MessageChat").insert({
@@ -401,8 +414,8 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
     setContextMenu(null);
   };
 
-  const send = async (imageFile = null) => {
-    if ((!input.trim() && !imageFile) || sending) return;
+  const send = async (attachment = null, attachmentType = "image") => {
+    if ((!input.trim() && !attachment) || sending) return;
     clearTimeout(typingTimeoutRef.current);
     setSending(true);
     const content = input.trim();
@@ -418,22 +431,27 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
     }
 
     let fileUrl = "";
-    if (imageFile) {
+    if (attachment) {
       try {
-        const ext = imageFile.name.split(".").pop() || "jpg";
-        const fileName = `chat/${convId}/${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage.from("media").upload(fileName, imageFile);
-        if (uploadError) throw uploadError;
-        const { data: urlData } = supabase.storage.from("media").getPublicUrl(fileName);
-        fileUrl = urlData?.publicUrl || "";
+        if (attachmentType === "audio") {
+          const uploaded = await uploadFile(attachment, "uploads");
+          fileUrl = uploaded?.file_url || "";
+        } else {
+          const ext = attachment.name.split(".").pop() || "jpg";
+          const fileName = `chat/${convId}/${Date.now()}.${ext}`;
+          const { error: uploadError } = await supabase.storage.from("media").upload(fileName, attachment);
+          if (uploadError) throw uploadError;
+          const { data: urlData } = supabase.storage.from("media").getPublicUrl(fileName);
+          fileUrl = urlData?.publicUrl || "";
+        }
       } catch (e) {
         console.error("Upload error:", e);
-        try {
+        if (attachmentType !== "audio") try {
           fileUrl = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);
             reader.onerror = reject;
-            reader.readAsDataURL(imageFile);
+            reader.readAsDataURL(attachment);
           });
         } catch (e2) { console.error("Base64 error:", e2); }
       }
@@ -444,9 +462,10 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       conversation_id: convId,
       sender_email: currentUser.email,
       receiver_email: conversation.other_email,
-      content: content || (fileUrl ? "📷 Image" : ""),
+      content: content || (attachmentType === "audio" ? "🎤 Message vocal" : (fileUrl ? "📷 Image" : "")),
       attachment_url: fileUrl || "",
       file_url: fileUrl || "",
+      type: attachmentType === "audio" ? "audio" : (attachment ? "image" : "text"),
       is_read: false, read: false,
       created_at: now, updated_at: now,
     };
@@ -474,10 +493,66 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         senderName: currentUser.user_metadata?.full_name || emailToDisplayName(currentUser.email),
         senderEmail: currentUser.email,
         conversationId: convId,
-        preview: content || (fileUrl ? "📷 Image" : ""),
+        preview: content || (attachmentType === "audio" ? "🎤 Message vocal" : (fileUrl ? "📷 Image" : "")),
       });
     } catch {}
   };
+
+  const startRecording = async () => {
+    if (recording || sending) return;
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      alert("L'enregistrement audio n'est pas disponible sur cet appareil.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]
+        .find(type => MediaRecorder.isTypeSupported?.(type)) || "";
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      audioChunksRef.current = chunks;
+      recorderStreamRef.current = stream;
+      recorderRef.current = recorder;
+      recorder.ondataavailable = event => {
+        if (event.data?.size) chunks.push(event.data);
+      };
+      recorder.onstop = async () => {
+        clearInterval(recordingTimerRef.current);
+        stream.getTracks().forEach(track => track.stop());
+        recorderStreamRef.current = null;
+        recorderRef.current = null;
+        setRecording(false);
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const extension = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+        const blob = new Blob(chunks, { type });
+        if (blob.size > 0) {
+          await send(new File([blob], `message-vocal-${Date.now()}.${extension}`, { type }), "audio");
+        }
+      };
+      recorder.start(250);
+      setRecording(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds(seconds => {
+          if (seconds >= 119) {
+            recorder.stop();
+            return 120;
+          }
+          return seconds + 1;
+        });
+      }, 1000);
+    } catch (error) {
+      console.error("[Chat] microphone error:", error);
+      alert("Autorisez l'accès au microphone pour envoyer un message vocal.");
+    }
+  };
+
+  const stopRecording = () => {
+    clearInterval(recordingTimerRef.current);
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  };
+
+  const recordingLabel = `${String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:${String(recordingSeconds % 60).padStart(2, "0")}`;
 
   const isReadonly = conversation.readonly;
 
@@ -518,14 +593,14 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       )}
 
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 bg-white shrink-0">
-        <button onClick={onBack} className="w-9 h-9 bg-gray-100 rounded-full flex items-center justify-center active:scale-95 transition-all">
+      <div className="flex items-center gap-3 px-4 py-3.5 border-b border-orange-100 bg-gradient-to-r from-white via-white to-orange-50/80 shrink-0 shadow-sm">
+        <button onClick={onBack} aria-label="Retour aux conversations" className="w-9 h-9 bg-white border border-gray-200 rounded-xl flex items-center justify-center active:scale-95 transition-all shadow-sm">
           <ArrowLeft className="w-4 h-4 text-gray-700" />
         </button>
         {conversation.other_avatar ? (
           <BeautyImage src={conversation.other_avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
         ) : (
-          <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+          <div className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center">
             <span className="text-[14px] font-black text-primary">{(conversation.other_name || "?")[0]}</span>
           </div>
         )}
@@ -534,19 +609,19 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
           {otherTyping ? (
             <p className="text-[10px] text-primary font-bold">en train d'écrire...</p>
           ) : (
-            <p className="text-[10px] text-green-500 font-bold">● En ligne</p>
+            <p className="text-[10px] text-emerald-500 font-bold">● En ligne</p>
           )}
         </div>
         {onStartCall && !isReadonly && (
           <button onClick={() => onStartCall({ targetEmail: conversation.other_email, targetName: conversation.other_name, targetAvatar: conversation.other_avatar })}
-            className="w-9 h-9 bg-orange-50 rounded-full flex items-center justify-center border border-orange-100 active:scale-95">
-            <PhoneCall className="w-4 h-4 text-primary" />
+             className="w-10 h-10 bg-orange-500 rounded-xl flex items-center justify-center shadow-lg shadow-orange-200 active:scale-95">
+             <PhoneCall className="w-4 h-4 text-white" />
           </button>
         )}
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" style={{ minHeight: 0 }}>
+      <div className="flex-1 overflow-y-auto px-4 py-5 space-y-3 bg-[radial-gradient(circle_at_top_right,_rgba(249,115,22,0.08),_transparent_35%),linear-gradient(180deg,#fffaf7_0%,#f8fafc_100%)]" style={{ minHeight: 0 }}>
         {loading && messages.length === 0 ? (
           <div className="flex justify-center pt-20"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
         ) : messages.length === 0 ? (
@@ -575,6 +650,8 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
         ) : (
           messages.map((m) => {
             const isMe = m.sender_email === currentUser.email;
+            const mediaUrl = m.attachment_url || m.file_url;
+            const isAudio = m.type === "audio" || m.content === "🎤 Message vocal";
             let offerData = null;
             try {
               const parsed = JSON.parse(m.content);
@@ -586,9 +663,16 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
                 <div className={`max-w-[78%] flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                   {offerData ? (
                     <div className="w-56"><OfferCard offer={offerData} navigate={navigate} /></div>
-                  ) : (m.attachment_url || m.file_url) ? (
+                  ) : mediaUrl && isAudio ? (
+                    <div className={`flex items-center gap-2 rounded-2xl px-3 py-2.5 shadow-sm ${isMe ? "bg-primary text-white rounded-br-sm" : "bg-white text-gray-900 rounded-bl-sm"}`}>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${isMe ? "bg-white/20" : "bg-orange-50"}`}>
+                        <AudioLines className={`w-4 h-4 ${isMe ? "text-white" : "text-primary"}`} />
+                      </div>
+                      <audio controls src={mediaUrl} className="h-9 max-w-[190px]" preload="metadata" />
+                    </div>
+                  ) : mediaUrl ? (
                     <div>
-                      <BeautyImage src={m.attachment_url || m.file_url} alt="image" className="rounded-2xl max-w-full shadow-sm max-h-64 object-cover" loading="lazy" />
+                      <BeautyImage src={mediaUrl} alt="image" className="rounded-2xl max-w-full shadow-sm max-h-64 object-cover" loading="lazy" />
                       {m.content && m.content !== "📷 Image" && (
                         <div className={`mt-1 px-3 py-2 rounded-2xl text-[13px] font-medium ${isMe ? "bg-primary text-white rounded-br-sm" : "bg-white text-gray-900 rounded-bl-sm shadow-sm"}`}>{m.content}</div>
                       )}
@@ -625,20 +709,35 @@ function ChatView({ conversation, currentUser, onBack, onStartCall }) {
       {isReadonly ? (
         <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 shrink-0"><p className="text-center text-[12px] text-gray-400">🔒 Lecture seule</p></div>
       ) : (
-        <div className="px-3 py-3 border-t border-gray-100 bg-white flex items-end gap-2 shrink-0" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="px-3 py-3 border-t border-orange-100 bg-[#f8f5f1]/95 backdrop-blur shrink-0" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { await send(f); e.target.value = ""; } }} />
-          <button onClick={() => fileInputRef.current?.click()} className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center shrink-0 active:scale-95">
-            <Image className="w-5 h-5 text-gray-500" />
-          </button>
-          <div className="flex-1 flex items-center bg-gray-100 rounded-2xl px-4 py-2.5">
-            <input value={input} onChange={e => { setInput(e.target.value); if (e.target.value) sendTypingSignal(); }}
-              onKeyDown={e => e.key === "Enter" && !e.shiftKey && send()}
-              placeholder="Écrire un message..." className="flex-1 bg-transparent text-[13px] text-gray-800 outline-none" />
-          </div>
-          <button onClick={() => send()} disabled={(!input.trim() && !sending) || sending}
-            className="w-11 h-11 bg-primary rounded-full flex items-center justify-center shadow-lg shadow-primary/30 active:scale-95 transition-all disabled:opacity-40 shrink-0">
-            <Send className="w-4 h-4 text-white" />
-          </button>
+          {recording ? (
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-12 rounded-full bg-red-50 border border-red-100 flex items-center gap-2 px-5">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
+                <span className="text-[13px] font-black text-red-600">Message vocal · {recordingLabel}</span>
+              </div>
+              <button onClick={stopRecording} aria-label="Arrêter et envoyer le message vocal" className="w-12 h-12 bg-red-500 rounded-full flex items-center justify-center shadow-lg shadow-red-200 active:scale-95 transition-all">
+                <Square className="w-4 h-4 fill-white text-white" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-full bg-white px-2 py-1.5 shadow-[0_6px_24px_rgba(15,23,42,0.10)] border border-gray-100">
+              <button onClick={() => fileInputRef.current?.click()} aria-label="Ajouter une image" className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all">
+                <Plus className="w-6 h-6 text-gray-900" />
+              </button>
+              <button onClick={() => setInput(value => `${value}${value ? " " : ""}🙂`)} aria-label="Ajouter un emoji" className="w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all">
+                <Smile className="w-6 h-6 text-gray-900" />
+              </button>
+              <input value={input} onChange={e => { setInput(e.target.value); if (e.target.value) sendTypingSignal(); }}
+                onKeyDown={e => e.key === "Enter" && !e.shiftKey && send()}
+                placeholder="Entrez un message" aria-label="Entrez un message" className="flex-1 min-w-0 bg-transparent text-[15px] text-gray-800 outline-none placeholder:text-gray-500" />
+              <button onClick={() => input.trim() ? send() : startRecording()} disabled={sending} aria-label={input.trim() ? "Envoyer le message" : "Enregistrer un message vocal"}
+                className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-40 ${input.trim() ? "bg-primary text-white shadow-md shadow-orange-200" : "text-gray-900"}`}>
+                {input.trim() ? <Send className="w-4 h-4" /> : <Mic className="w-5 h-5" />}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1189,7 +1288,8 @@ export default function Messages() {
             lastMessage = `${p.kind === 'bundle' ? '⚡' : '✂️'} ${p.title} — ${p.price}€`;
           }
         } catch {}
-        if (!isOfferAttachment && (m.attachment_url || m.file_url)) lastMessage = "📷 Image";
+        if (!isOfferAttachment && (m.type === "audio" || m.content === "🎤 Message vocal")) lastMessage = "🎤 Message vocal";
+        else if (!isOfferAttachment && (m.attachment_url || m.file_url)) lastMessage = "📷 Image";
         
         return {
           conversation_id: [user.email, otherEmail].sort().join("_"),
@@ -1296,7 +1396,7 @@ export default function Messages() {
   }
 
   return (
-    <div ref={containerRef} className="font-display bg-white min-h-full flex flex-col">
+    <div ref={containerRef} className="font-display bg-[#f8fafc] min-h-full flex flex-col">
       {pullDistance > 10 && (
         <div className="flex items-center justify-center overflow-hidden transition-all" style={{ height: pullDistance * 0.5 }}>
           <div className={`w-6 h-6 border-2 border-primary border-t-transparent rounded-full ${pulling ? "animate-spin" : ""}`} style={{ transform: `rotate(${pullDistance * 2}deg)` }} />
@@ -1304,18 +1404,40 @@ export default function Messages() {
       )}
 
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 pt-5 pb-3 bg-white sticky top-0 z-10 border-b border-gray-100">
-        <button onClick={() => navigate(-1)} className="w-9 h-9 bg-gray-100 rounded-full flex items-center justify-center active:scale-95 transition-all">
+      <div className="flex items-center gap-3 px-5 pt-5 pb-4 bg-white sticky top-0 z-10 border-b border-orange-100">
+        <button onClick={() => navigate(-1)} aria-label="Retour" className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center active:scale-95 transition-all">
           <ArrowLeft className="w-4 h-4 text-primary" />
         </button>
-        <h1 className="text-[20px] font-black text-gray-900 flex-1">Messagerie</h1>
+        <div className="flex-1 min-w-0">
+          <p className="text-[9px] font-black tracking-[0.2em] text-primary uppercase">BeautyBook · échanges</p>
+          <h1 className="text-[21px] leading-tight font-black text-gray-900">Messagerie</h1>
+        </div>
         <div className="flex items-center gap-2">
           {tab === "messages" && conversations.some(c => c.unread > 0) && (
-            <span className="bg-primary text-white text-[11px] font-black px-2.5 py-1 rounded-full">
+            <span className="bg-orange-50 text-primary border border-orange-100 text-[10px] font-black px-2.5 py-1 rounded-full">
               {conversations.reduce((s, c) => s + (c.unread || 0), 0)} non lus
             </span>
           )}
           {isPro && <MariaAIToggle active={mariaAIActive} onChange={setMariaAIActive} />}
+        </div>
+      </div>
+
+      <div className="px-4 pt-4">
+        <div className="rounded-3xl bg-gradient-to-br from-orange-500 via-orange-500 to-rose-500 px-5 py-4 text-white shadow-xl shadow-orange-200/60">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <MessageSquare className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[16px] font-black">Vos échanges, au même endroit</p>
+              <p className="text-[11px] text-white/80 font-medium mt-1">Écrivez ou envoyez un message vocal à vos clients et professionnels.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 mt-3 text-[10px] font-black uppercase tracking-wider text-white/90">
+            <span className="inline-flex items-center gap-1.5"><Mic className="w-3.5 h-3.5" /> Audio disponible</span>
+            <span className="w-1 h-1 rounded-full bg-white/60" />
+            <span className="inline-flex items-center gap-1.5"><PhoneCall className="w-3.5 h-3.5" /> Appels directs</span>
+          </div>
         </div>
       </div>
 
@@ -1333,17 +1455,17 @@ export default function Messages() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-100 bg-white">
+      <div className="mx-4 mt-4 flex gap-1 rounded-2xl border border-gray-100 bg-white p-1 shadow-sm">
         <button onClick={() => setTab("messages")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 text-[12px] font-black border-b-2 transition-all ${tab === "messages" ? "border-primary text-primary" : "border-transparent text-gray-400"}`}>
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "messages" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
           <MessageSquare className="w-4 h-4" /> Messages
         </button>
         <button onClick={() => setTab("contacts")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 text-[12px] font-black border-b-2 transition-all ${tab === "contacts" ? "border-primary text-primary" : "border-transparent text-gray-400"}`}>
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "contacts" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
           <Users className="w-4 h-4" /> Contacts
         </button>
         <button onClick={() => setTab("calls")}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 text-[12px] font-black border-b-2 transition-all ${tab === "calls" ? "border-primary text-primary" : "border-transparent text-gray-400"}`}>
+          className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-[12px] font-black transition-all ${tab === "calls" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>
           <Phone className="w-4 h-4" /> Appels
         </button>
       </div>
@@ -1351,8 +1473,8 @@ export default function Messages() {
       {tab === "messages" && (
         <>
           {/* Search */}
-          <div className="px-4 py-3 border-b border-gray-50">
-            <div className="flex items-center gap-2 bg-gray-100 rounded-full px-4 py-2.5">
+          <div className="px-4 py-3">
+            <div className="flex items-center gap-2 bg-white border border-gray-100 rounded-2xl px-4 py-3 shadow-sm">
               <Search className="w-4 h-4 text-gray-400 shrink-0" />
               <input
                 value={search}

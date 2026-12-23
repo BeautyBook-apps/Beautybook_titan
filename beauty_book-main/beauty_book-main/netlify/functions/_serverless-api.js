@@ -54,6 +54,48 @@ function isSupabaseConfigured() {
   return !!(url && serviceKey);
 }
 
+function escapeEmailHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char]));
+}
+
+async function sendReservationStatusEmail(payload) {
+  const to = String(payload?.to || '').trim();
+  const type = String(payload?.type || '');
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  if (!to || !resendKey || !['confirmed', 'cancelled'].includes(type)) return { sent: false };
+
+  const serviceName = escapeEmailHtml(payload?.serviceName || 'votre rendez-vous');
+  const date = escapeEmailHtml(payload?.date || '');
+  const time = escapeEmailHtml(payload?.time || '');
+  const proName = escapeEmailHtml(payload?.salonName || payload?.proName || 'votre professionnel');
+  const clientName = escapeEmailHtml(String(payload?.clientName || '').split(' ')[0] || 'Bonjour');
+  const confirmed = type === 'confirmed';
+  const title = confirmed ? 'Rendez-vous confirmé' : 'Rendez-vous annulé';
+  const subject = confirmed
+    ? `✅ Votre RDV est confirmé — ${serviceName}`
+    : `Votre RDV a été annulé — ${serviceName}`;
+  const intro = confirmed
+    ? `${clientName}, bonne nouvelle ! Votre rendez-vous a été confirmé par ${proName}.`
+    : `Bonjour ${clientName}, votre rendez-vous a été annulé par ${proName}.`;
+  const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f7f5f2;font-family:Arial,sans-serif;color:#172033"><div style="max-width:560px;margin:24px auto;background:#fff;border-radius:20px;overflow:hidden"><div style="background:linear-gradient(135deg,#f97316,#ea580c);padding:24px;text-align:center;color:#fff;font-size:22px;font-weight:800">BeautyBook<div style="font-size:13px;font-weight:500;margin-top:6px">${title}</div></div><div style="padding:28px 24px;font-size:15px;line-height:1.6"><p>${intro}</p><div style="background:#fff7ed;border-radius:14px;padding:16px"><p style="margin:0 0 8px"><strong>Prestation :</strong> ${serviceName}</p><p style="margin:0 0 8px"><strong>Date :</strong> ${date}</p><p style="margin:0"><strong>Heure :</strong> ${time}</p></div><p style="color:#6b7280;font-size:12px">Consultez vos rendez-vous dans l'application BeautyBook.</p></div></div></body></html>`;
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: process.env.RESEND_FROM || 'BeautyBook <onboarding@resend.dev>',
+      to: [to], subject, html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new ServerlessError(502, 'EMAIL_PROVIDER_ERROR', `L'email n'a pas pu être envoyé : ${body.slice(0, 160)}`);
+  }
+  return { sent: true };
+}
+
 function falKey() {
   const key = String(process.env.FAL_KEY || '').trim();
   assert(key, 503, 'AI_NOT_CONFIGURED', 'Configurez FAL_KEY dans les variables Netlify pour activer la génération IA.');
@@ -557,6 +599,14 @@ export async function serverlessApiHandler(req, res) {
         throw new ServerlessError(409, 'INVALID_TRANSITION', 'Cette réservation a déjà été modifiée.');
       }
       return res.status(200).json({ success: true, reservation: updated[0], changed: true, notifications_emitted: false });
+    }
+
+    if (req.method === 'POST' && path === '/api/reservation-email') {
+      const payload = jsonBody(req);
+      assert(payload?.to && ['confirmed', 'cancelled'].includes(payload?.type), 400, 'INVALID_EMAIL_PAYLOAD', 'Destinataire ou type d’email invalide.');
+      const result = await sendReservationStatusEmail(payload);
+      assert(result.sent, 503, 'EMAIL_NOT_CONFIGURED', 'Le service email n’est pas configuré sur Netlify.');
+      return res.status(200).json({ success: true, ...result });
     }
 
     if ((req.method === 'GET' || req.method === 'POST') && path === '/api/cart') {

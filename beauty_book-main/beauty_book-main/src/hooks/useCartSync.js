@@ -1,8 +1,8 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {supabase} from '@/api/supabaseClient';
 import {apiClient} from '@/lib/apiClient';
 import {toast} from '@/components/ui/use-toast';
-import { notifyCartUpdated, readCartCount, readCartRows, saveCartCount, saveCartRows } from '@/lib/cartStorage';
+import { countCartItems, notifyCartUpdated, readCartCount, readCartRows, saveCartCount, saveCartRows } from '@/lib/cartStorage';
 const SHOPIFY_VARIANT_RE=/^gid:\/\/shopify\/ProductVariant\/\d+$/;
 const SHOPIFY_PRODUCT_RE=/^gid:\/\/shopify\/Product\/\d+$/;
 const isBeautyBookProduct=id=>/^[a-f0-9-]{36}$/i.test(String(id||''));
@@ -33,7 +33,16 @@ const addLocalCartItem=(product,variant,variantId,native)=>{
  return rows;
 };
 export function useCartSync(){
- const [adding,setAdding]=useState(null),[error,setError]=useState(''),[cartCount,setCartCount]=useState(readCartCount);
+ const [adding,setAdding]=useState(null),[error,setError]=useState(''),[cartCount,setCartCount]=useState(()=>{
+  const rows=readCartRows();
+  return rows.length?countCartItems(rows):readCartCount();
+ });
+ useEffect(()=>{
+  const syncCartCount=()=>setCartCount(countCartItems(readCartRows()));
+  window.addEventListener('bb-cart-updated',syncCartCount);
+  syncCartCount();
+  return()=>window.removeEventListener('bb-cart-updated',syncCartCount);
+ },[]);
  async function addToCart(product){
   if(adding||!product?.id)return false;setAdding(product.id);setError('');
   try{
@@ -56,7 +65,8 @@ export function useCartSync(){
      rows=addLocalCartItem(product,variant,variantId,native);
     }
    }else rows=addLocalCartItem(product,variant,variantId,native);
-   setCartCount(rows.length);saveCartCount(rows.length);notifyCartUpdated();return true;
+   const nextCount=countCartItems(rows);
+   setCartCount(nextCount);saveCartCount(nextCount);notifyCartUpdated();return true;
   }catch(e){setError(e.message);toast({variant:'destructive',title:'Ajout au panier impossible',description:e.message});return false;}finally{setAdding(null);}
  }
  return {addToCart,adding,cartCount,error};

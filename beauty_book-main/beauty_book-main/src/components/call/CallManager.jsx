@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useWebRTC } from "./useWebRTC";
 import CallScreen from "./CallScreen";
 import { Send, X } from "lucide-react";
+import { insertCallSignal, listCallSignals } from "@/lib/callSignals";
 
 const CallContext = createContext(null);
 export function useCall() { return useContext(CallContext); }
@@ -233,10 +234,8 @@ export function CallManager({ children }) {
     const seen = new Set();
     pollRef.current = setInterval(async () => {
       try {
-        const { data } = await supabase.from("call_signals")
-          .select("*").eq("call_id", callId)
-          .order("created_at", { ascending: true });
-        for (const sig of (data || [])) {
+        const data = await listCallSignals({ call_id: callId });
+        for (const sig of data) {
           if (seen.has(sig.id)) continue;
           seen.add(sig.id);
           onSignal(sig);
@@ -257,12 +256,18 @@ export function CallManager({ children }) {
     let stream;
     try { stream = await getMic(); } catch { alert("Microphone inaccessible."); cleanup(); return; }
 
-    const offer = await createOffer(stream);
+    const offer = await createOffer(stream, callId);
 
-    await supabase.from("call_signals").insert({
-      call_id: callId, caller_email: user.email,
+    const signalResult = await insertCallSignal({
+      call_id: callId, caller_email: user.email, caller_name: user.full_name || emailToName(user.email),
       callee_email: targetEmail, signal_type: "offer", payload: JSON.stringify(offer), status: "ringing",
     });
+    if (signalResult.error) {
+      console.error("[CallManager] Offer signal error:", signalResult.error);
+      alert("L'appel ne peut pas être lancé pour le moment. Veuillez réessayer.");
+      cleanup();
+      return;
+    }
 
     try {
       await entities.Notification.create({
@@ -306,17 +311,13 @@ export function CallManager({ children }) {
     const seen = new Set();
     const check = setInterval(async () => {
       try {
-        const { data, error } = await supabase.from("call_signals")
-          .select("*").eq("callee_email", user.email).eq("signal_type", "offer").eq("status", "ringing")
-          .order("created_at", { ascending: false }).limit(5);
-        if (error) { console.error("Poll incoming error:", error); return; }
-        for (const sig of (data || [])) {
+        const data = await listCallSignals({ callee_email: user.email, signal_type: "offer", status: "ringing" });
+        for (const sig of data.slice(-5).reverse()) {
           if (seen.has(sig.id)) continue;
           const age = Date.now() - new Date(sig.created_at).getTime();
           if (age > 65000) { seen.add(sig.id); continue; }
-          const { data: endSig } = await supabase.from("call_signals")
-            .select("id").eq("call_id", sig.call_id).in("signal_type", ["end", "reject"]).limit(1);
-          if (endSig && endSig.length > 0) { seen.add(sig.id); continue; }
+          const endSignals = await listCallSignals({ call_id: sig.call_id });
+          if (endSignals.some(item => ["end", "reject"].includes(item.signal_type))) { seen.add(sig.id); continue; }
           seen.add(sig.id);
           callIdRef.current = sig.call_id;
           const callerName = sig.caller_name || emailToName(sig.caller_email);
@@ -352,10 +353,8 @@ export function CallManager({ children }) {
     clearInterval(endPollRef.current);
     endPollRef.current = setInterval(async () => {
       try {
-        const { data, error } = await supabase.from("call_signals")
-          .select("id").eq("call_id", currentCallId).in("signal_type", ["end", "reject"]).limit(1);
-        if (error) { console.error("End poll error:", error); return; }
-        if (data && data.length > 0) {
+        const data = await listCallSignals({ call_id: currentCallId });
+        if (data.some(item => ["end", "reject"].includes(item.signal_type))) {
           clearInterval(endPollRef.current);
           await wait(200);
           cleanup();
@@ -373,9 +372,9 @@ export function CallManager({ children }) {
 
     stopRingtone(); // Arrêter la sonnerie quand l'appel est accepté
 
-    const answer = await createAnswer(stream, callState.offerSDP);
+    const answer = await createAnswer(stream, callState.offerSDP, callState.callId);
 
-    await supabase.from("call_signals").insert({
+    await insertCallSignal({
       call_id: callState.callId, caller_email: user.email, callee_email: currentCallRef.current.targetEmail,
       signal_type: "answer", payload: JSON.stringify(answer), status: "accepted",
     });
@@ -402,7 +401,7 @@ export function CallManager({ children }) {
     const ci = currentCallRef.current;
     if (!ci.callId) return;
     try {
-      await supabase.from("call_signals").insert({
+      await insertCallSignal({
         call_id: ci.callId, caller_email: ci.targetEmail, callee_email: user?.email || "",
         signal_type: "reject", payload: "", status: "rejected",
       });
@@ -421,7 +420,7 @@ export function CallManager({ children }) {
     const endedAt = new Date().toISOString();
     const { callId, targetEmail, targetName, targetAvatar, isCaller } = currentCallRef.current;
     try {
-      await supabase.from("call_signals").insert({
+      await insertCallSignal({
         call_id: callId, caller_email: user?.email || "", callee_email: targetEmail,
         signal_type: "end", payload: "", status: "ended",
       });

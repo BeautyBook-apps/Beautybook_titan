@@ -57,6 +57,7 @@ function SenderBadge({ notif }) {
 
 function NotifItem({ notif, onRead, onClick, onDelete, selectionMode, selected, onToggleSelect }) {
   const { Icon, bg, iconColor, border } = getNotifVisual(notif);
+  const isUnread = !notif.read && !notif.is_read;
   const date = new Date(notif.created_at);
   const now = new Date();
   const diffMin = Math.floor((now - date) / 60000);
@@ -76,7 +77,7 @@ function NotifItem({ notif, onRead, onClick, onDelete, selectionMode, selected, 
   };
 
   return (
-    <div className={`flex items-start gap-3 px-4 py-4 border-b border-gray-50 transition-all ${selected ? "bg-primary/[0.08]" : !notif.read && !notif.is_read ? "bg-primary/[0.03]" : ""}`}>
+    <div className={`mx-4 mb-3 flex items-start gap-3 rounded-2xl border px-3.5 py-3.5 shadow-[0_8px_24px_rgba(15,23,42,0.04)] transition-all ${selected ? "border-orange-200 bg-orange-50" : isUnread ? "border-orange-100 bg-white" : "border-gray-100 bg-white"}`}>
       {selectionMode && (
         <button
           type="button"
@@ -88,12 +89,12 @@ function NotifItem({ notif, onRead, onClick, onDelete, selectionMode, selected, 
         </button>
       )}
       <button onClick={handleClick} className="flex items-start gap-3 flex-1 text-left active:scale-[0.99] transition-all min-w-0">
-        <div className={`w-11 h-11 ${bg} ${border} border rounded-2xl flex items-center justify-center shrink-0`}>
+        <div className={`w-11 h-11 ${bg} ${border} border rounded-2xl flex items-center justify-center shrink-0 shadow-sm`}>
           <Icon className={`w-5 h-5 ${iconColor}`} />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <p className={`text-[13px] leading-snug ${!notif.read && !notif.is_read ? "font-black text-gray-900" : "font-bold text-gray-700"}`}>
+            <p className={`text-[13px] leading-snug ${isUnread ? "font-black text-gray-900" : "font-bold text-gray-700"}`}>
               {notif.title}
             </p>
             <span className="text-[10px] text-gray-400 shrink-0 mt-0.5 font-medium">{timeLabel}</span>
@@ -101,8 +102,8 @@ function NotifItem({ notif, onRead, onClick, onDelete, selectionMode, selected, 
           <p className="text-[12px] text-gray-500 font-medium mt-0.5 leading-snug">{notif.body || notif.message}</p>
           <SenderBadge notif={notif} />
         </div>
-        {!notif.read && !notif.is_read && (
-          <div className="w-2 h-2 bg-primary rounded-full shrink-0 mt-1.5" />
+        {isUnread && (
+          <div className="w-2.5 h-2.5 bg-primary rounded-full shrink-0 mt-1.5 shadow-[0_0_0_4px_rgba(249,115,22,0.12)]" />
         )}
       </button>
       {!selectionMode && <button
@@ -293,6 +294,7 @@ export default function Notifications() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [filter, setFilter] = useState("all");
   const userEmailRef = useRef(null);
 
   useEffect(() => {
@@ -400,15 +402,19 @@ export default function Notifications() {
   };
 
   const unreadCount = notifications.filter(n => !n.read && !n.is_read).length;
+  const visibleNotifications = filter === "unread"
+    ? notifications.filter(n => !n.read && !n.is_read)
+    : notifications;
 
   return (
-    <div className="font-display bg-white min-h-full">
-      <div className="flex items-center gap-3 px-5 pt-5 pb-4 bg-white sticky top-0 z-10 border-b border-gray-100 shadow-sm">
-        <button onClick={() => navigate(-1)} className="w-9 h-9 bg-gray-100 rounded-full flex items-center justify-center active:scale-95 transition-all">
+    <div className="font-display bg-[#f8fafc] min-h-full">
+      <div className="flex items-center gap-3 px-5 pt-5 pb-4 bg-white sticky top-0 z-10 border-b border-orange-100 shadow-sm">
+        <button onClick={() => navigate(-1)} aria-label="Retour" className="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center active:scale-95 transition-all">
           <ArrowLeft className="w-4 h-4 text-primary" />
         </button>
         <div className="flex-1">
-          <h1 className="text-[20px] font-black text-gray-900">Notifications</h1>
+          <p className="text-[9px] font-black tracking-[0.2em] text-primary uppercase">BeautyBook · activité</p>
+          <h1 className="text-[21px] leading-tight font-black text-gray-900">Notifications</h1>
           {unreadCount > 0 && (
             <p className="text-[11px] text-primary font-bold">{unreadCount} non lue{unreadCount > 1 ? "s" : ""}</p>
           )}
@@ -452,6 +458,27 @@ export default function Notifications() {
         </div>
       </div>
 
+      <div className="px-4 pt-4">
+        <div className="rounded-3xl bg-gradient-to-br from-orange-500 via-orange-500 to-rose-500 px-5 py-4 text-white shadow-xl shadow-orange-200/60">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <p className="text-[16px] font-black">Votre activité BeautyBook</p>
+              <p className="text-[11px] text-white/80 font-medium mt-0.5">
+                {unreadCount > 0 ? `${unreadCount} notification${unreadCount > 1 ? "s" : ""} à consulter` : "Tout est à jour"}
+              </p>
+            </div>
+            {unreadCount > 0 && <span className="min-w-8 h-8 px-2 rounded-full bg-white text-primary flex items-center justify-center text-[12px] font-black">{unreadCount}</span>}
+          </div>
+        </div>
+        <div className="mt-3 flex gap-1 rounded-2xl border border-gray-100 bg-white p-1 shadow-sm">
+          <button onClick={() => setFilter("all")} className={`flex-1 rounded-xl py-2.5 text-[11px] font-black transition-all ${filter === "all" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>Toutes</button>
+          <button onClick={() => setFilter("unread")} className={`flex-1 rounded-xl py-2.5 text-[11px] font-black transition-all ${filter === "unread" ? "bg-orange-500 text-white shadow-md shadow-orange-200" : "text-gray-400"}`}>Non lues {unreadCount > 0 ? `(${unreadCount})` : ""}</button>
+        </div>
+      </div>
+
       {loading && notifications.length === 0 ? (
         <div className="space-y-3 p-4">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -464,15 +491,15 @@ export default function Notifications() {
             </div>
           ))}
         </div>
-      ) : notifications.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 gap-3">
-          <Bell className="w-12 h-12 text-gray-200" />
-          <p className="text-[14px] font-bold text-gray-400">Aucune notification</p>
-          <p className="text-[12px] text-gray-300 font-medium">Vous êtes à jour !</p>
+      ) : visibleNotifications.length === 0 ? (
+        <div className="mx-4 mt-4 flex flex-col items-center justify-center rounded-3xl border border-dashed border-gray-200 bg-white py-20 gap-3">
+          <div className="w-16 h-16 rounded-3xl bg-orange-50 flex items-center justify-center"><Bell className="w-8 h-8 text-orange-300" /></div>
+          <p className="text-[14px] font-black text-gray-500">{filter === "unread" ? "Aucune notification non lue" : "Aucune notification"}</p>
+          <p className="text-[12px] text-gray-400 font-medium">Vous êtes à jour !</p>
         </div>
       ) : (
-        <div>
-          {notifications.map(notif => (
+        <div className="pt-4">
+          {visibleNotifications.map(notif => (
             <NotifItem
               key={notif.id}
               notif={notif}
