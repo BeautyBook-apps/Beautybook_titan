@@ -6,7 +6,7 @@ import {useAuth} from '@/lib/AuthContext';
 import {watchImageJobHistory} from '@/lib/imageJobHistory';
 const labels={queued:'En attente',processing:'Génération en cours',completed:'Terminé',failed:'Échec',uncertain:'Résultat non confirmé'};
 const types={hair:'Style',article:'Article seul',outfit:'Tenue complète',exchange:'Échange'};
-export default function ImageJobHistory({onSelect,onClose,kinds=''}){
+export default function ImageJobHistory({onSelect,onReuse,onClose,kinds=''}){
  const {user,isLoadingAuth,navigateToLogin}=useAuth();
  const [retry,setRetry]=useState(0),[authRequired,setAuthRequired]=useState(false);
  const [jobs,setJobs]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[deleting,setDeleting]=useState('');
@@ -41,6 +41,7 @@ export default function ImageJobHistory({onSelect,onClose,kinds=''}){
     {job.result_url?<BeautyImage src={job.result_url} alt={job.label} className="w-20 h-24 shrink-0 rounded-xl object-cover"/>:<div className="w-20 h-24 shrink-0 rounded-xl bg-gray-100 grid place-items-center"><Clock className="text-gray-400"/></div>}
     <span className="min-w-0"><span className="block text-[10px] font-bold text-primary">{types[job.kind]}</span><span className="block font-semibold text-sm truncate">{job.label}</span><span className="block text-xs text-gray-500 mt-1">{labels[job.status]} · {new Date(job.created_at).toLocaleString('fr-FR')}</span>{job.message&&<span className="block text-xs text-gray-500 mt-1">{job.message}</span>}</span>
    </button>
+   {job.result_url&&onReuse&&<button type="button" onClick={()=>onReuse(job.result_url,job)} className="min-h-11 shrink-0 rounded-xl bg-primary px-3 text-[10px] font-black text-white active:scale-95">Utiliser</button>}
    <button title={job.status==='processing'?'Disponible à la fin du traitement':'Supprimer cette génération'} aria-label="Supprimer cette génération" disabled={job.status==='processing'||deleting===job.id} onClick={()=>remove(job.id)} className="min-h-11 min-w-11 grid place-items-center rounded-full text-gray-500 disabled:opacity-30"><Trash2 className="h-4 w-4"/></button>
   </article>)}
   {hasMore&&limit<200&&<button onClick={()=>setLimit(value=>Math.min(200,value+20))} className="min-h-11 w-full rounded-xl border text-primary font-bold">Voir plus</button>}

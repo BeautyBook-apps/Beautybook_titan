@@ -1,6 +1,6 @@
 import BeautyImage from '@/components/ui/BeautyImage';
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { entities, uploadFile } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import { Search, Camera, ShoppingCart, Shield, Truck, Flame, ChevronRight, Sparkles, X, Heart, Check } from "lucide-react";
@@ -101,6 +101,7 @@ const DEFAULT_MAIN_CATEGORIES = [
 
 export default function Boutique() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("tout");
   const [boutiqueBanners, setBoutiqueBanners] = useCachedState("boutique_page", [], c => c?.banners || []);
@@ -141,6 +142,19 @@ export default function Boutique() {
     window.addEventListener("bb:global-search", handler);
     return () => window.removeEventListener("bb:global-search", handler);
   }, []);
+
+  // Le Styliste IA peut transmettre directement ses correspondances visuelles
+  // afin d'ouvrir la boutique déjà positionnée sur les produits trouvés.
+  useEffect(() => {
+    const incoming = location.state?.visualSearchResults;
+    if (!Array.isArray(incoming)) return;
+    setSearch("");
+    setActiveCategory("tout");
+    setActiveSub("Tout");
+    setImageSearchResults(incoming);
+    setImageSearching(false);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     entities.AppConfig.filter({ key: "boutique_banners" }, "-created_at", 50)

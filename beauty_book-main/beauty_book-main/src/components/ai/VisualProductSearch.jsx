@@ -1,9 +1,15 @@
 import BeautyImage from '@/components/ui/BeautyImage';
-import { Camera, Loader2, Search, X } from 'lucide-react';
+import { ArrowRight, Camera, Loader2, Search, Store, X } from 'lucide-react';
 import { productImageUrl, searchProductsByImage } from '@/lib/visualProductSearch';
 import { useRef, useState } from 'react';
 
-export default function VisualProductSearch({ catalog = [], onSelect, label = 'Rechercher une correspondance dans la boutique' }) {
+export default function VisualProductSearch({
+  catalog = [],
+  onSelect,
+  onOpenBoutique,
+  initialImage = '',
+  label = 'Rechercher une correspondance dans la boutique',
+}) {
   const inputRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [matches, setMatches] = useState([]);
@@ -16,6 +22,27 @@ export default function VisualProductSearch({ catalog = [], onSelect, label = 'R
     setError('');
     setMatches([]);
     try {
+      const result = await searchProductsByImage(file, catalog);
+      setDetectedItems(result.detectedItems);
+      setMatches(result.products);
+    } catch (err) {
+      setDetectedItems([]);
+      setError(err.message || 'La recherche par image est momentanément indisponible.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function searchImageUrl(url) {
+    if (!url || loading) return;
+    setLoading(true);
+    setError('');
+    setMatches([]);
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Cette image ne peut pas être analysée depuis la boutique.');
+      const blob = await response.blob();
+      const file = new File([blob], 'beautybook-reference.jpg', { type: blob.type || 'image/jpeg' });
       const result = await searchProductsByImage(file, catalog);
       setDetectedItems(result.detectedItems);
       setMatches(result.products);
@@ -75,10 +102,28 @@ export default function VisualProductSearch({ catalog = [], onSelect, label = 'R
               );
             })}
           </div>
+          {onOpenBoutique && (
+            <button
+              type="button"
+              onClick={() => onOpenBoutique({ products: matches, detectedItems })}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2 text-[11px] font-black text-white shadow-sm shadow-primary/25 transition active:scale-[0.98]"
+            >
+              <Store className="h-4 w-4" /> Voir toutes les correspondances dans la boutique <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
           <button type="button" onClick={() => { setMatches([]); setDetectedItems([]); }} className="mt-2 flex items-center gap-1 text-[10px] font-bold text-gray-400 hover:text-gray-600">
             <X className="h-3 w-3" /> Effacer les résultats
           </button>
         </div>
+      )}
+      {initialImage && matches.length === 0 && !loading && (
+        <button
+          type="button"
+          onClick={() => searchImageUrl(initialImage)}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-[11px] font-black text-primary transition hover:bg-primary/10 active:scale-[0.98]"
+        >
+          <Search className="h-4 w-4" /> Rechercher les produits correspondants à cette image
+        </button>
       )}
     </div>
   );

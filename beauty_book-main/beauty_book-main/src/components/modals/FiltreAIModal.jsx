@@ -6,7 +6,7 @@ import VisualProductSearch from '@/components/ai/VisualProductSearch';
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, ArrowUp, Shield, Download, Heart, Check, Search, Sparkles, ImageIcon, GalleryHorizontalEnd, Loader2, Camera, Scissors, Repeat2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, Shield, Download, Heart, Check, Search, Sparkles, ImageIcon, GalleryHorizontalEnd, Loader2, Camera, Scissors, Repeat2, RefreshCw } from "lucide-react";
 import { entities, uploadFile } from '@/api/entities';
 import { apiClient } from '@/lib/apiClient';
 import { compressSimulationImage } from '@/lib/simulationImage';
@@ -99,7 +99,16 @@ function readBlobAsDataUrl(blob) {
 }
 
 async function imageFileToDataUrl(file) {
-  if (typeof file === 'string' && file.startsWith('data:image/')) return file;
+  if (typeof file === 'string') {
+    if (file.startsWith('data:image/')) return file;
+    try {
+      const response = await fetch(file, { mode: "cors" });
+      if (response.ok) return readBlobAsDataUrl(await compressSimulationImage(await response.blob()));
+    } catch {
+      // The signed history URL can still be passed directly to the backend.
+    }
+    return file;
+  }
   return readBlobAsDataUrl(await compressSimulationImage(file));
 }
 
@@ -843,6 +852,24 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
   };
 
   const handleSaveToMaria=async()=>{if(!result?.generatedImageUrl||!onResultSaved)return;try{await onResultSaved({styleLabel:result.styleLabel,styleImg:result.generatedImageUrl,userPhotoUrl:result.userPhotoUrl,message:'Aperçu de style généré par IA.',savedAt:new Date().toISOString()});setLiked(true);}catch(e){setErrorMsg(e.message||'Le partage a échoué.');}};
+  const reuseImportedPhoto = () => {
+    setStep(2);
+    setResult(null);
+    setProgress(0);
+    setLiked(false);
+    setErrorMsg(null);
+  };
+  const reuseGeneratedPhoto = () => {
+    if (!result?.generatedImageUrl) return;
+    setUserPhoto(result.generatedImageUrl);
+    setUserPhotoUrl(result.generatedImageUrl);
+    setUserPhotoUploadedUrl(result.generatedImageUrl);
+    setStep(2);
+    setResult(null);
+    setProgress(0);
+    setLiked(false);
+    setErrorMsg(null);
+  };
 
   const generationSubject = activeMode === "echange"
     ? { category: exchangeCategory, label: `Échange de ${exchangeLabel.toLowerCase()}` }
@@ -891,10 +918,20 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
         </div>
 
         <div className="min-w-0 w-full flex-1 px-5 py-6">{errorMsg && <p role="alert" className="mb-4 p-3 rounded-xl bg-red-50 text-red-800 text-sm">{errorMsg}</p>}
-          {[2,4].includes(step) && <button onClick={() => { setErrorMsg(null); setStep(5); }} className="mb-4 min-h-11 w-full rounded-xl border border-orange-100 bg-orange-50 px-4 text-sm font-bold text-primary">Historique des générations</button>}
+          {[1,2,4].includes(step) && <button onClick={() => { setErrorMsg(null); setStep(5); }} className="mb-4 min-h-11 w-full rounded-xl border border-orange-100 bg-orange-50 px-4 text-sm font-bold text-primary">Historique des générations · réutiliser une image</button>}
           {step === 5 && <ImageJobHistory kinds="hair" onClose={() => setStep(result ? 4 : 2)} onSelect={(url, job) => {
             setResult({generatedImageUrl:url,styleLabel:job.label,styleImg:url,fromHistory:true});
             setErrorMsg(null); setDownloaded(false); setLiked(false); setStep(4);
+          }} onReuse={(url, job) => {
+            setUserPhoto(url);
+            setUserPhotoUrl(url);
+            setUserPhotoUploadedUrl(url);
+            setActiveMode(job.kind === 'exchange' ? 'echange' : 'essayage');
+            setResult(null);
+            setErrorMsg(null);
+            setDownloaded(false);
+            setLiked(false);
+            setStep(2);
           }} />}
 
           {/* ── STEP 1: Guide ── */}
@@ -1315,7 +1352,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                       )}
                       <div className="relative rounded-2xl overflow-hidden bg-gray-100 aspect-[3/4]">
                         <BeautyImage src={result.styleImg} alt={result.styleLabel} className="w-full h-full object-cover" />
-                        {result.styleImg && <ResultImageActions imageUrl={result.styleImg} filename="beautybook-hairstyle-reference.png" />}
+                        {result.styleImg && <ResultImageActions imageUrl={result.styleImg} beforeImage={result.userPhotoUrl} filename="beautybook-hairstyle-reference.png" />}
                         <div className="absolute bottom-2 right-2 bg-primary/90 rounded-full px-2 py-0.5">
                           <span className="text-white text-[9px] font-black uppercase">STYLE</span>
                         </div>
@@ -1352,7 +1389,7 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                     onTouchEnd={() => setIsDragging(false)}
                     onTouchMove={onTouchMove}
                   >
-                    {result.generatedImageUrl && <ResultImageActions imageUrl={result.generatedImageUrl} filename="beautybook-hair-changer.png" />}
+                    {result.generatedImageUrl && <ResultImageActions imageUrl={result.generatedImageUrl} beforeImage={result.userPhotoUrl} filename="beautybook-hair-changer.png" />}
                     {/* APRÈS — image générée par BeautyBook IA */}
                     <div className="absolute inset-0">
                       <BeautyImage
@@ -1406,6 +1443,43 @@ export default function FiltreAIModal({ styleTitle, initialStyle = null, onClose
                   </div>
                 </div>
               </div>
+
+              {/* Référence conservée pour éviter de réimporter la même image */}
+              {(result.styleImg || exchangeReferenceUrl) && (
+                <>
+                  <div className="space-y-3 rounded-3xl border border-orange-100 bg-orange-50/60 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-primary">Référence à conserver</p>
+                        <p className="mt-1 text-[11px] font-medium text-gray-500">Cette image reste disponible pour rechercher des produits ou relancer une simulation.</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+                        {(result.userPhotoUrl || userPhoto) && <button type="button" onClick={reuseImportedPhoto} className="flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-2 text-[10px] font-black text-primary shadow-sm active:scale-95">
+                          <RefreshCw className="h-3.5 w-3.5" /> Photo d’origine
+                        </button>}
+                        {result.generatedImageUrl && <button type="button" onClick={reuseGeneratedPhoto} className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-2 text-[10px] font-black text-white shadow-sm active:scale-95">
+                          <Sparkles className="h-3.5 w-3.5" /> Résultat
+                        </button>}
+                      </div>
+                    </div>
+                    <div className={`grid gap-2 ${result.userPhotoUrl ? "grid-cols-2" : "grid-cols-1"}`}>
+                      {result.userPhotoUrl && <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-white shadow-sm">
+                        <BeautyImage src={result.userPhotoUrl} alt="Photo d’origine importée" className="h-full w-full object-cover" />
+                        <span className="absolute bottom-2 left-2 rounded-full bg-black/65 px-2 py-1 text-[9px] font-black uppercase text-white">Photo d’origine</span>
+                      </div>}
+                      <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-white shadow-sm">
+                        <BeautyImage src={result.mode === "exchange" ? (exchangeReferenceUrl || result.styleImg) : result.styleImg} alt="Référence utilisée pour la simulation" className="h-full w-full object-cover" />
+                        <span className="absolute bottom-2 left-2 rounded-full bg-primary/90 px-2 py-1 text-[9px] font-black uppercase text-white">Référence</span>
+                      </div>
+                    </div>
+                  </div>
+                  <VisualProductSearch
+                    initialImage={result.mode === "exchange" ? (exchangeReferenceUrl || result.styleImg) : result.styleImg}
+                    label="Rechercher les produits correspondants"
+                    onOpenBoutique={({ products: matches }) => navigate("/boutique", { state: { visualSearchResults: matches } })}
+                  />
+                </>
+              )}
 
               {/* Actions */}
               <div className="grid grid-cols-2 gap-3">

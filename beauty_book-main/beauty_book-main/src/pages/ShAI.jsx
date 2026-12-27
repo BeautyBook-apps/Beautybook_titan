@@ -148,7 +148,7 @@ function HistoryPanel(props){return <ImageJobHistory {...props}/>;}
 // ─────────────────────────────────────────────────────────────────────────────
 // RETOUCHE COMPLÈTE — synchronisée en temps réel
 // ─────────────────────────────────────────────────────────────────────────────
-function RetouchePanel({ imageUrl, onRestart }) {
+function RetouchePanel({ imageUrl, beforeImage = '', onRestart }) {
   const [brightness, setBrightness] = useState(100);
   const [contrast, setContrast] = useState(100);
   const [saturation, setSaturation] = useState(100);
@@ -209,7 +209,7 @@ function RetouchePanel({ imageUrl, onRestart }) {
           style={filterStyle}
           crossOrigin="anonymous"
         />
-        <ResultImageActions imageUrl={imageUrl} filename={`beautybook-styliste-ia-${Date.now()}.png`} />
+        <ResultImageActions imageUrl={imageUrl} beforeImage={beforeImage} filename={`beautybook-styliste-ia-${Date.now()}.png`} />
         <div className="absolute top-3 left-3">
           <span className="bg-primary text-white text-[10px] font-black uppercase px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md shadow-primary/40">
             <Sparkles className="w-3 h-3" /> Styliste IA
@@ -339,6 +339,37 @@ function UploadZone({ image, onUpload, onClear, label, hint, accent = true, inpu
       )}
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={onUpload} />
     </div>
+  );
+}
+
+function ReferencePreview({ images = [], onReuse, onUseResult, title = "Référence conservée" }) {
+  const validImages = [...new Set((Array.isArray(images) ? images : [images]).map(imageUrl).filter(Boolean))].slice(0, 6);
+  if (!validImages.length) return null;
+  return (
+    <section className="space-y-3 rounded-3xl border border-orange-100 bg-orange-50/60 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-primary">{title}</p>
+          <p className="mt-1 text-[11px] font-medium text-gray-500">La photo reste disponible pour une nouvelle simulation.</p>
+        </div>
+        {(onReuse || onUseResult) && <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+          {onReuse && <button type="button" onClick={onReuse} className="flex items-center gap-1.5 rounded-full border border-orange-200 bg-white px-3 py-2 text-[10px] font-black text-primary shadow-sm active:scale-95">
+            <RefreshCw className="h-3.5 w-3.5" /> Photo d’origine
+          </button>}
+          {onUseResult && <button type="button" onClick={onUseResult} className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-2 text-[10px] font-black text-white shadow-sm active:scale-95">
+            <Sparkles className="h-3.5 w-3.5" /> Résultat
+          </button>}
+        </div>}
+      </div>
+      <div className={`grid gap-2 ${validImages.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+        {validImages.map((src, index) => (
+          <div key={`${src}-${index}`} className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-white bg-white shadow-sm">
+            <BeautyImage src={src} alt={`Référence ${index + 1}`} className="h-full w-full object-cover" />
+            {validImages.length > 1 && <span className="absolute bottom-2 left-2 rounded-full bg-black/65 px-2 py-1 text-[9px] font-black uppercase text-white">Référence {index + 1}</span>}
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -548,6 +579,7 @@ const SHAI_DRAFT_KEY = 'shai_cabine_draft';
 const SHAI_CABINE_PHOTO_KEY = 'bb_shai_cabine_photo';
 
 function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
+  const navigate = useNavigate();
   const temporaryImages = useTemporaryImages();
   const [jobStatus, setJobStatus] = useState('preparing');
   const draft = useRef(null).current;
@@ -818,8 +850,24 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
           ? "Ajoutez les pièces de votre tenue"
           : "Simulation personnalisée";
 
+  const referenceImagesForResult = mode === "article"
+    ? [selectedVariantImage]
+    : [topPhoto, bottomPhoto, jacketPhoto, shoesPhoto, bagPhoto].filter(Boolean);
+  const reuseImportedImage = () => {
+    setResult(null);
+    setError(null);
+    setShowHistory(false);
+  };
+  const reuseGeneratedImage = () => {
+    if (!result) return;
+    setUserPhoto(result);
+    setResult(null);
+    setError(null);
+    setShowHistory(false);
+  };
+
   // Open history before the result branch so it remains accessible afterwards.
-  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={(url, job) => { setUserPhoto(null); setSelectedProduct(null); setMode(job.kind === 'outfit' ? 'tenue' : 'article'); setResult(url); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
+  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={(url, job) => { setUserPhoto(null); setSelectedProduct(null); setMode(job.kind === 'outfit' ? 'tenue' : 'article'); setResult(url); setShowHistory(false); }} onReuse={(url, job) => { setUserPhoto(url); setSelectedProduct(null); setMode(job.kind === 'outfit' ? 'tenue' : 'article'); setResult(null); setError(null); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
 
   // — Résultat —
   if (result) {
@@ -844,6 +892,7 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
               onTouchEnd={() => setIsDragging(false)}
               onTouchMove={onCompareTouchMove}
             >
+              <ResultImageActions imageUrl={result} beforeImage={userPhoto} filename={`beautybook-styliste-ia-${Date.now()}.png`} />
               <div className="absolute inset-0">
                 <BeautyImage src={result} alt="Après" className="w-full h-full object-cover" />
                 <div className="absolute bottom-2 right-2 bg-primary/90 rounded-full px-2 py-0.5">
@@ -887,7 +936,14 @@ function CabineEssayage({ products, likedProducts, preSelectedProduct }) {
             </button>
           </div>
         )}
-        <RetouchePanel imageUrl={result} onRestart={reset} />
+        <ReferencePreview images={[userPhoto, ...referenceImagesForResult]} onReuse={userPhoto ? reuseImportedImage : null} onUseResult={reuseGeneratedImage} title="Images à conserver" />
+        <VisualProductSearch
+          catalog={products}
+          initialImage={referenceImagesForResult[0]}
+          label="Rechercher les produits correspondants"
+          onOpenBoutique={({ products: matches }) => navigate("/boutique", { state: { visualSearchResults: matches } })}
+        />
+        <RetouchePanel imageUrl={result} beforeImage={userPhoto} onRestart={reset} />
     </div>
     );
   }
@@ -1106,6 +1162,7 @@ const SHAI_TENUES_DRAFT_KEY = 'shai_echange_draft';
 const SHAI_ECHANGE_PHOTO_KEY = 'bb_shai_echange_photo';
 
 function EchangeTenues({ products = [] }) {
+  const navigate = useNavigate();
   const temporaryImages = useTemporaryImages();
   const [jobStatus, setJobStatus] = useState('preparing');
   const [showHistory, setShowHistory] = useState(false);
@@ -1242,7 +1299,20 @@ function EchangeTenues({ products = [] }) {
         ? "Ajoutez la tenue à copier"
         : "Copier la tenue sur ma photo";
 
-  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={url => { setUserPhoto(null); setResult(url); setSearchResults([]); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
+  const reuseImportedImage = () => {
+    setResult(null);
+    setError(null);
+    setShowHistory(false);
+  };
+  const reuseGeneratedImage = () => {
+    if (!result) return;
+    setUserPhoto(result);
+    setResult(null);
+    setError(null);
+    setShowHistory(false);
+  };
+
+  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={url => { setUserPhoto(null); setResult(url); setSearchResults([]); setShowHistory(false); }} onReuse={url => { setUserPhoto(url); setResult(null); setError(null); setSearchResults([]); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
 
   if (result) return (
     <div className="px-4 pt-4 pb-10 space-y-4">
@@ -1265,7 +1335,7 @@ function EchangeTenues({ products = [] }) {
             onTouchEnd={() => setIsDragging(false)}
             onTouchMove={onCompareTouchMove}
           >
-            <ResultImageActions imageUrl={result} filename={`beautybook-echange-${Date.now()}.png`} />
+            <ResultImageActions imageUrl={result} beforeImage={userPhoto} filename={`beautybook-echange-${Date.now()}.png`} />
             <div className="absolute inset-0">
               <BeautyImage src={result} alt="Après" className="w-full h-full object-cover" />
               <div className="absolute bottom-2 right-2 bg-primary/90 rounded-full px-2 py-0.5">
@@ -1304,7 +1374,14 @@ function EchangeTenues({ products = [] }) {
           </div>
         </div>
       )}
-      <RetouchePanel imageUrl={result} onRestart={reset} />
+      <ReferencePreview images={[userPhoto, referencePhoto]} onReuse={userPhoto ? reuseImportedImage : null} onUseResult={reuseGeneratedImage} title="Images à conserver" />
+      <VisualProductSearch
+        catalog={products}
+        initialImage={referencePhoto}
+        label="Rechercher les produits correspondants"
+        onOpenBoutique={({ products: matches }) => navigate("/boutique", { state: { visualSearchResults: matches } })}
+      />
+      <RetouchePanel imageUrl={result} beforeImage={userPhoto} onRestart={reset} />
     </div>
   );
 
