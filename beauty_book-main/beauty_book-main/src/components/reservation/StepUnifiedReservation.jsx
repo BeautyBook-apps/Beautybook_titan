@@ -237,7 +237,7 @@ export default function StepUnifiedReservation({
     : null;
 
   return (
-    <div className="min-h-screen bg-[#FFF5F0] font-display" style={{ paddingBottom: "calc(220px + env(safe-area-inset-bottom, 16px))" }}>
+    <div className="min-h-screen bg-[#FFF5F0] font-display" style={{ paddingBottom: "calc(180px + env(safe-area-inset-bottom, 16px))" }}>
       {/* Header */}
       <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xl px-5 pt-12 pb-4 flex items-center justify-between border-b border-gray-100 shadow-sm">
         <button onClick={onBack} className="w-9 h-9 bg-gray-100 rounded-full flex items-center justify-center active:scale-95 transition-all">
@@ -631,7 +631,7 @@ export default function StepUnifiedReservation({
 
       {/* ── FIXED BOTTOM ── */}
       {/* Barre de validation : toujours entièrement visible au-dessus de la barre d'onglets */}
-      <div className="fixed left-0 right-0 z-[90]" style={{ bottom: "calc(68px + env(safe-area-inset-bottom, 16px))" }}>
+      <div className="fixed left-0 right-0 bottom-0 z-[1000]" style={{ paddingBottom: "env(safe-area-inset-bottom, 16px)" }}>
         {selectedDate && selectedTime && (
           <div className="mx-4 mb-2 bg-white rounded-2xl px-4 py-3 border border-gray-100 shadow-md flex items-center gap-3">
             <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" />

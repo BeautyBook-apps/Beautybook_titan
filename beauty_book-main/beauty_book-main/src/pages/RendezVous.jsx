@@ -593,7 +593,7 @@ export default function RendezVous() {
 
       {/* Menu ajout */}
       {showAddMenu && (
-        <div className="fixed inset-0 z-[200] flex items-end" onClick={() => setShowAddMenu(false)}>
+        <div className="fixed inset-0 z-[1000] flex items-end" onClick={() => setShowAddMenu(false)}>
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
           <div className={`relative w-full rounded-t-3xl px-5 pt-4 z-10 ${isDark ? "bg-gray-950" : "bg-white"}`} onClick={e => e.stopPropagation()} style={{ paddingBottom: "calc(90px + env(safe-area-inset-bottom, 16px))" }}>
             <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
@@ -877,7 +877,7 @@ export default function RendezVous() {
           setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
         };
         return (
-          <div className="fixed inset-0 z-[300] flex items-center justify-center" onClick={() => setCalendarSuggestion(null)}>
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center" onClick={() => setCalendarSuggestion(null)}>
             <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
             <div className="relative bg-white w-[90%] max-w-sm rounded-3xl p-6 z-10 text-center" onClick={e => e.stopPropagation()}>
               <div className="w-14 h-14 bg-green-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -953,7 +953,7 @@ export default function RendezVous() {
 
       {/* Modal récapitulatif RDV */}
       {selectedReservation && (
-        <div className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setSelectedReservation(null)}>
+        <div className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setSelectedReservation(null)}>
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div className="relative bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl z-10 overflow-hidden max-h-[88vh] flex flex-col shadow-2xl" onClick={e => e.stopPropagation()}>
             {/* Handle */}
@@ -1201,7 +1201,7 @@ export default function RendezVous() {
         const tasks = r.tasks || [];
         const freqLabel = r.frequency === "quotidien" ? "Quotidien" : r.days_of_week?.length ? `Les ${r.days_of_week.map(d => ["Dim","Lun","Mar","Mer","Jeu","Ven","Sam"][d]).join(", ")}` : "Personnalisé";
         return (
-          <div className="fixed inset-0 z-[300] flex items-end" onClick={() => setSelectedRoutine(null)}>
+          <div className="fixed inset-0 z-[1000] flex items-end" onClick={() => setSelectedRoutine(null)}>
             <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
             <div className="relative bg-white w-full rounded-t-3xl z-10 overflow-hidden max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}
               style={{ paddingBottom: "calc(90px + env(safe-area-inset-bottom, 16px))" }}>
@@ -1295,7 +1295,7 @@ export default function RendezVous() {
         />
       )}
       {showCancelConfirm && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center px-5" onClick={() => setShowCancelConfirm(null)}>
+        <div className="fixed inset-0 z-[1100] flex items-center justify-center px-5" onClick={() => setShowCancelConfirm(null)}>
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
           <div className="relative bg-white w-full max-w-sm rounded-3xl p-6 z-10" onClick={e => e.stopPropagation()}>
             <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-4">

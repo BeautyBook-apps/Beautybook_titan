@@ -37,6 +37,8 @@ export default function AppShell() {
   const scrollRef = useRef(null);
   const showHeader = location.pathname === "/";
   const selfScroll = SELF_SCROLL_PAGES.includes(location.pathname);
+  const hideBottomNav = FOOTER_HIDDEN_PATHS.some(path => location.pathname.startsWith(path))
+    || location.pathname === "/reservation";
   const [bgColor, setBgColor] = useState(getThemeBg);
   const { user } = useAuth();
   
@@ -77,7 +79,9 @@ export default function AppShell() {
         className={`flex-1 hide-scrollbar relative min-h-0 ${selfScroll ? "overflow-hidden" : "overflow-y-auto overflow-x-hidden"}`}
         style={selfScroll ? { background: bgColor } : {
           background: bgColor,
-          paddingBottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
+          paddingBottom: hideBottomNav
+            ? "env(safe-area-inset-bottom, 0px)"
+            : "calc(84px + env(safe-area-inset-bottom, 0px))",
           WebkitOverflowScrolling: "touch",
           overscrollBehaviorY: "contain",
         }}

@@ -1082,7 +1082,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
         <div className="w-9" />
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-5 pb-4 space-y-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 pt-5 pb-36 space-y-4">
 
         {/* ── Ticket récapitulatif ── */}
         <div ref={summaryRef} className="bg-white border border-gray-100 rounded-3xl overflow-hidden">
@@ -1461,15 +1461,6 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
               <Shield className="w-4 h-4 text-green-500 shrink-0" />
               <p className="text-[10px] font-black text-green-600 uppercase tracking-widest">Réservation garantie sans paiement en ligne</p>
             </div>
-            <button
-              onClick={() => handleConfirmAndBook("onsite")}
-              disabled={saving}
-              className="w-full py-4 rounded-2xl font-black text-[14px] uppercase tracking-widest text-white flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-              style={{ background: "#E8732A" }}
-            >
-              {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-              Confirmer la réservation
-            </button>
           </div>
         )}
 
@@ -1532,6 +1523,19 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
           </div>
         )}
         </div>
+        {payMethod === "onsite" && (
+          <div className="fixed left-0 right-0 bottom-0 z-[1000] bg-white/95 backdrop-blur-xl border-t border-gray-100 px-4 pt-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom, 16px))" }}>
+            <button
+              onClick={() => handleConfirmAndBook("onsite")}
+              disabled={saving}
+              className="w-full py-4 rounded-2xl font-black text-[14px] uppercase tracking-widest text-white flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{ background: "linear-gradient(135deg, #E8732A, #E84466)", boxShadow: "0 8px 25px rgba(232,115,42,0.35)" }}
+            >
+              {saving ? <Loader className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+              Confirmer la réservation
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

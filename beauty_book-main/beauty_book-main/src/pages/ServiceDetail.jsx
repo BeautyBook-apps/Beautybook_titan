@@ -1143,7 +1143,7 @@ export default function ServiceDetail() {
       )}
 
       {/* ── Sticky CTA (positioned above bottom navigation bar — nav is 68px + safe-area) ── */}
-      <div className="fixed bottom-28 left-0 right-0 z-[90] bg-white/95 backdrop-blur-xl border-t border-gray-100 px-4 py-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+      <div className="fixed bottom-0 left-0 right-0 z-[1000] bg-white/95 backdrop-blur-xl border-t border-gray-100 px-4 pt-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom, 16px))" }}>
         <button
           onClick={() => navigate("/reservation", { state: { service: { ...s, price: total, addons: selectedAddons, pro_name: proData?.salon_name, pro_avatar: proData?.avatar_url, pro_city: proData?.city } } })}
           className="w-full relative overflow-hidden rounded-3xl active:scale-[0.98] transition-all shadow-2xl shadow-primary/40"

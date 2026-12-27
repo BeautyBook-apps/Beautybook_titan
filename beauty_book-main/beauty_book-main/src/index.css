@@ -4,6 +4,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Les en-têtes sticky courts gagnent la hauteur de l'encoche sans déplacer
+   deux fois les pages qui déclarent déjà un pt-12. */
+#root .sticky.top-0 {
+  padding-top: max(1.25rem, env(safe-area-inset-top, 1.25rem));
+}
+
 /* Pages qui suivent explicitement le thème choisi dans Paramètres. */
 html.dark .profile-page .bg-white,
 html.dark .analytics-page .bg-white { background-color: #1f2937 !important; }
@@ -124,6 +130,7 @@ html[data-bb-theme="night"] .analytics-page .hover\:bg-slate-50:hover { backgrou
     background-color: #f8f9fa;
     -webkit-text-size-adjust: 100%;
     touch-action: manipulation;
+    min-height: 100%;
   }
 
   body {
@@ -135,11 +142,22 @@ html[data-bb-theme="night"] .analytics-page .hover\:bg-slate-50:hover { backgrou
     -webkit-text-size-adjust: 100%;
     touch-action: manipulation;
     background-color: #f8f9fa;
+    min-height: 100%;
   }
 
   #root {
     background-color: inherit;
     min-height: 100dvh;
+  }
+
+  /* Les barres fixes suivent les zones sûres iOS/Android quand l'application
+     est affichée en plein écran (encoche, Dynamic Island et barre gestuelle). */
+  #root .fixed.top-0 {
+    top: env(safe-area-inset-top, 0px);
+  }
+
+  #root .fixed.bottom-0:not(nav) {
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
   }
 
   /* Small phones (< 375px) — tighten spacing */

@@ -164,7 +164,7 @@ export default function RoutineModal({ onClose, onCreated, prefill = null }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-end">
+    <div className="fixed inset-0 z-[1000] flex items-end">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-white w-full rounded-t-3xl z-10 max-h-[85vh] flex flex-col" style={{ paddingBottom: "calc(90px + env(safe-area-inset-bottom, 16px))" }}>
         {/* Handle */}

@@ -250,7 +250,7 @@ export default function RoutineDashboard({ onClose }) {
     : 0;
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-end">
+    <div className="fixed inset-0 z-[1000] flex items-end">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-[#f5f5f5] w-full rounded-t-3xl z-10 max-h-[92vh] flex flex-col">
         <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-3 mb-1 shrink-0" />

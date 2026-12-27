@@ -3,7 +3,7 @@ import DeliveryLogoButtons from "@/components/restaurant/DeliveryLogoButtons";
 import AvatarPresetPicker from "@/components/ui/AvatarPresetPicker";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, X, Clock, Phone, Mail, Building2, Car, Moon, ImagePlus, CheckCircle, Store, AtSign, Plus, Trash2, AlertCircle, Camera, Upload, MapPin, Wifi, ParkingCircle, Wind, Baby, Coffee, CreditCard, Sofa, Music, UtensilsCrossed, Wine, Tv, Lightbulb, Thermometer, Star, Lock, Sun, GripVertical, Volume2, Accessibility, Shirt, ShowerHead, PawPrint, BookOpen, Sparkles, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, X, Clock, Phone, Mail, Building2, Car, Moon, ImagePlus, CheckCircle, Store, AtSign, Plus, Trash2, AlertCircle, Camera, Upload, MapPin, Wifi, ParkingCircle, Wind, Baby, Coffee, CreditCard, Sofa, Music, UtensilsCrossed, Wine, Tv, Lightbulb, Thermometer, Star, Lock, Sun, GripVertical, Volume2, Accessibility, Shirt, ShowerHead, PawPrint, BookOpen, Sparkles, Zap } from "lucide-react";
 import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
 import { writeIsProCache } from "@/hooks/useIsPro";
 import { entities, uploadFile } from "@/api/entities";
@@ -1726,20 +1726,21 @@ export default function DevenirPro() {
           updated_at: new Date().toISOString(),
         };
 
-        // Sauvegarde dans DemandeProV2 sans planter
-        try {
-          const { error: insErr } = await supabase.from('DemandeProV2').insert(demandeData);
-          if (insErr) {
-            await supabase.from('DemandeProV2').upsert(demandeData, { onConflict: 'user_email' });
-          }
-        } catch {
-          try {
-            await supabase.from('DemandeProV2').upsert(demandeData, { onConflict: 'user_email' });
-          } catch {}
+        if (!user?.email) throw new Error("Connectez-vous avant de finaliser votre profil professionnel.");
+
+        // Mettre à jour la demande existante évite les doublons et rend la
+        // finalisation fiable même si user_email n'est pas une contrainte unique.
+        const existingDemandes = await entities.DemandeProV2
+          .filter({ user_email: user.email }, "-created_at", 1)
+          .catch(() => []);
+        if (existingDemandes[0]?.id) {
+          await entities.DemandeProV2.update(existingDemandes[0].id, demandeData);
+        } else {
+          await entities.DemandeProV2.create(demandeData);
         }
 
         // Enregistrement / Activation directe dans ProfilPro
-        if (user?.email) {
+        {
           const profilProPayload = {
             user_email: user.email,
             salon_name: data.salon_name || "",
@@ -1760,15 +1761,13 @@ export default function DevenirPro() {
             updated_at: new Date().toISOString(),
           };
 
-          try {
-            const { error: upsErr } = await supabase.from('ProfilPro').upsert(profilProPayload, { onConflict: 'user_email' });
-            if (upsErr) {
-              await supabase.from('ProfilPro').insert(profilProPayload);
-            }
-          } catch {
-            try {
-              await supabase.from('ProfilPro').insert(profilProPayload);
-            } catch {}
+          const existingProfiles = await entities.ProfilPro
+            .filter({ user_email: user.email }, "-created_at", 1)
+            .catch(() => []);
+          if (existingProfiles[0]?.id) {
+            await entities.ProfilPro.update(existingProfiles[0].id, profilProPayload);
+          } else {
+            await entities.ProfilPro.create(profilProPayload);
           }
 
           localStorage.setItem('pro_profile_cache', JSON.stringify(profilProPayload));
@@ -1848,16 +1847,16 @@ export default function DevenirPro() {
       {/* Bottom CTA — collé en bas, sans espace */}
       <div className="shrink-0 px-5 pt-3 pb-0 bg-white border-t border-gray-100 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]" style={{ paddingBottom: "env(safe-area-inset-bottom, 12px)" }}>
         <button onClick={goNext} disabled={saving}
-          className="w-full bg-primary text-white font-black text-[15px] uppercase tracking-widest py-5 rounded-3xl shadow-xl shadow-primary/40 active:scale-95 transition-all hover:bg-primary/90 disabled:opacity-60 flex items-center justify-center gap-3">
+          className="w-full bg-gradient-to-r from-[#E8732A] to-[#E84466] text-white font-black text-[15px] uppercase tracking-widest py-5 rounded-3xl shadow-xl shadow-primary/40 active:scale-95 transition-all hover:brightness-105 disabled:opacity-60 flex items-center justify-center gap-3">
           {saving ? (
             <>
               <div className="w-5 h-5 border-4 border-white border-t-transparent rounded-full animate-spin" />
               Sauvegarde...
             </>
           ) : step === TOTAL_STEPS ? (
-            <><CheckCircle className="w-6 h-6" /> Finaliser ma demande</>
+            <><CheckCircle className="w-6 h-6" /> Finaliser la création</>
           ) : (
-            "Continuer →"
+            <>Continuer <ArrowRight className="w-5 h-5" /></>
           )}
         </button>
       </div>
