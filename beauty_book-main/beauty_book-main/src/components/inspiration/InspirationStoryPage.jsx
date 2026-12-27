@@ -77,10 +77,10 @@ function InspirationStoryContent({ inspiration, onClose }) {
 
   return (
     <motion.div
-      initial={{ x: "100%" }}
-      animate={{ x: 0 }}
-      exit={{ x: "100%" }}
-      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, scale: 0.985 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.985 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
       className="fixed inset-0 overflow-y-auto bg-[#f7f2eb] text-slate-950"
       style={{ zIndex: 2147483647 }}
       role="dialog"
