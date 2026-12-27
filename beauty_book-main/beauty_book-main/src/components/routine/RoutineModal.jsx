@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { X, Plus, Trash2, Loader2, Check, Sparkles, Wand2 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
 import RoutineSuggestions from "@/components/routine/RoutineSuggestions";
@@ -163,7 +164,7 @@ export default function RoutineModal({ onClose, onCreated, prefill = null }) {
     }
   };
 
-  return (
+  const sheet = (
     <div className="fixed inset-0 z-[2147483000] flex items-end">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] flex max-h-[85vh] w-full flex-col rounded-t-3xl bg-white" style={{ paddingBottom: "calc(90px + env(safe-area-inset-bottom, 16px))" }}>
@@ -430,4 +431,6 @@ export default function RoutineModal({ onClose, onCreated, prefill = null }) {
       </div>
     </div>
   );
+
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
 }

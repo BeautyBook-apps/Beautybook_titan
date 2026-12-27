@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X, Check, Flame, Target, ChevronRight, Trash2, Loader2, Play, Pause, Calendar } from "lucide-react";
 import { entities } from '@/api/entities';
 import { supabase } from '@/api/supabaseClient';
@@ -249,7 +250,7 @@ export default function RoutineDashboard({ onClose }) {
     ? Math.round(routines.reduce((s, r) => s + (r.sessions_total > 0 ? (r.sessions_faites / r.sessions_total) * 100 : 0), 0) / routines.length)
     : 0;
 
-  return (
+  const sheet = (
     <div className="fixed inset-0 z-[2147483000] flex items-end">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-[#f5f5f5]">
@@ -325,4 +326,6 @@ export default function RoutineDashboard({ onClose }) {
       </div>
     </div>
   );
+
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
 }

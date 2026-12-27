@@ -5,6 +5,7 @@
  * (ex « BB-7K2Q9P ») et le récapitulatif du RDV s'affiche.
  */
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Hash, Loader2, Search } from "lucide-react";
 import { supabase } from "@/api/supabaseClient";
 
@@ -50,7 +51,7 @@ export default function AddBookingIdModal({ onFound, onClose }) {
     }
   };
 
-  return (
+  const sheet = (
     <div className="fixed inset-0 z-[2147483000] flex items-end justify-center">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] w-full rounded-t-3xl bg-white px-5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pt-4">
@@ -88,4 +89,6 @@ export default function AddBookingIdModal({ onFound, onClose }) {
       </div>
     </div>
   );
+
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
 }

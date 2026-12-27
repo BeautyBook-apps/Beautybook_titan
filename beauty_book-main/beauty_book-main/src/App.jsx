@@ -362,7 +362,15 @@ const AuthenticatedApp = () => {
         open={showGlobalAuthModal && !isAuthPage && !isSpecialRoute}
         onClose={() => setShowGlobalAuthModal(false)}
       />
-      <Suspense fallback={<SmartFallback />}><Routes>
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={`${location.pathname}${location.search}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2, ease: "easeOut" }}
+      >
+      <Suspense fallback={<SmartFallback />}><Routes location={location}>
         <Route path="/onboarding" element={<Onboarding />} />
         <Route path="/connexion" element={<Connexion />} />
         <Route path="/maria-site/:code" element={<MariaSite />} />
@@ -470,6 +478,8 @@ const AuthenticatedApp = () => {
         <Route path="/admin/signup" element={<AdminSignup />} />
         <Route path="/admin/dashboard/*" element={<AdminDashboard />} />
       </Routes></Suspense>
+      </motion.div>
+      </AnimatePresence>
     </>
   );
 };

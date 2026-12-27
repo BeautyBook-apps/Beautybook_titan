@@ -314,7 +314,7 @@ function PaymentCardForm({ amount, onPay, saving, savedCards = [], selectedCardI
             <button
               onClick={handleSavedCardPay}
               disabled={cvv.length < 3 || paying}
-              className="w-full py-4 rounded-2xl font-black text-[14px] uppercase tracking-widest text-white flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-orange-500/20 bg-primary"
+              className="w-full min-h-[56px] py-4 rounded-2xl font-black text-[14px] uppercase tracking-widest text-white flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-xl shadow-primary/30 bg-gradient-to-r from-[#E8732A] to-[#E84466] hover:brightness-105"
             >
               <Lock className="w-4 h-4" />
               Confirmer la réservation
