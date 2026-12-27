@@ -1,5 +1,6 @@
 import { Check, Download, Expand, Loader2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { saveGeneratedImage } from '@/lib/saveGeneratedImage';
 
 export default function ResultImageActions({ imageUrl, beforeImage = '', filename = 'beautybook-result.png' }) {
@@ -68,9 +69,9 @@ export default function ResultImageActions({ imageUrl, beforeImage = '', filenam
           <Expand className="h-4 w-4" />
         </button>
       </div>
-      {expanded && (
+      {expanded && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[9999] h-[100dvh] w-screen overflow-hidden bg-black"
+          className="fixed inset-0 z-[2147483647] h-[100dvh] w-[100vw] overflow-hidden bg-black"
           role="dialog"
           aria-modal="true"
           aria-label={beforeImage ? 'Comparaison avant après en plein écran' : 'Image agrandie'}
@@ -119,7 +120,8 @@ export default function ResultImageActions({ imageUrl, beforeImage = '', filenam
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

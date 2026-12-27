@@ -20,7 +20,6 @@ import { useLikedProducts } from "@/hooks/useLikedProducts";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useTheme } from "@/hooks/useTheme";
 import { saveGeneratedImage } from "@/lib/saveGeneratedImage";
-import { searchProductsByImage } from '@/lib/visualProductSearch';
 import { clearTemporaryPhoto, rememberTemporaryPhoto, readTemporaryPhoto } from '@/lib/temporaryPhoto';
 
 function imageUrl(value) {
@@ -1174,9 +1173,6 @@ function EchangeTenues({ products = [] }) {
   const [result, setResult] = useState(draft?.result || null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState(draft?.searchResults || []);
-  const [detectedItems, setDetectedItems] = useState(draft?.detectedItems || []);
   const [comparePos, setComparePos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const compareRef = useRef(null);
@@ -1195,19 +1191,7 @@ function EchangeTenues({ products = [] }) {
   const handleReferencePhoto = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const url = await doUploadFile(file); if(!url)return;
-    setReferencePhoto(url); setResult(null); setSearchResults([]); setDetectedItems([]); setSearching(true); setError(null);
-    try {
-      const visual = await searchProductsByImage(file, products);
-      setSearchResults(visual.products);
-      setDetectedItems(visual.detectedItems);
-    } catch (err) {
-      // The uploaded reference remains usable when the optional visual search
-      // provider is unavailable. Do not block the exchange CTA with a backend
-      // error that has nothing to do with the actual try-on generation.
-      console.warn('[ShAI] visual search unavailable:', err?.message || err);
-    } finally {
-      setSearching(false);
-    }
+    setReferencePhoto(url); setResult(null); setError(null);
     e.target.value = "";
   };
 
@@ -1279,7 +1263,7 @@ function EchangeTenues({ products = [] }) {
   };
 
   const reset = () => {
-    setResult(null); setError(null); setSearchResults([]); setDetectedItems([]);
+    setResult(null); setError(null);
     setUserPhoto(null); setReferencePhoto(null); clearTemporaryPhoto(SHAI_ECHANGE_PHOTO_KEY);
     localStorage.removeItem(SHAI_TENUES_DRAFT_KEY);
   };
@@ -1314,7 +1298,7 @@ function EchangeTenues({ products = [] }) {
     setShowHistory(false);
   };
 
-  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={url => { setUserPhoto(null); setResult(url); setSearchResults([]); setShowHistory(false); }} onReuse={url => { setUserPhoto(url); setResult(null); setError(null); setSearchResults([]); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
+  if (showHistory) return <HistoryPanel kinds="article,outfit,exchange" onSelect={url => { setUserPhoto(null); setResult(url); setShowHistory(false); }} onReuse={url => { setUserPhoto(url); setResult(null); setError(null); setShowHistory(false); }} onClose={() => setShowHistory(false)} />;
 
   if (result) return (
     <div className="px-4 pt-4 pb-10 space-y-4">
@@ -1363,19 +1347,6 @@ function EchangeTenues({ products = [] }) {
         </div>
       )}
 
-      {searchResults.length > 0 && (
-        <div>
-          <p className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-3">Articles similaires</p>
-          <div className="grid grid-cols-3 gap-2">
-            {searchResults.slice(0, 6).map((p, i) => (
-              <div key={i} className="rounded-2xl overflow-hidden border border-gray-100 bg-white shadow-sm">
-                <BeautyImage src={p.img} alt={p.name} className="w-full aspect-square object-cover" />
-                <div className="px-2 py-1.5"><p className="text-[10px] font-bold text-gray-700 line-clamp-1">{p.name}</p><p className="text-[10px] font-black text-primary">{p.price}€</p></div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
       <ReferencePreview images={[userPhoto, referencePhoto]} onReuse={userPhoto ? reuseImportedImage : null} onUseResult={reuseGeneratedImage} title="Images à conserver" />
       <VisualProductSearch
         catalog={products}
@@ -1435,7 +1406,7 @@ function EchangeTenues({ products = [] }) {
                 <>
                   <BeautyImage src={referencePhoto} alt="" className="w-full h-full object-cover" />
                   {!loading && (
-                    <button onClick={() => { setReferencePhoto(null); setSearchResults([]); setDetectedItems([]); }} className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center z-10">
+                    <button onClick={() => { setReferencePhoto(null); }} className="absolute top-2 right-2 w-7 h-7 bg-black/60 rounded-full flex items-center justify-center z-10">
                       <X className="w-3.5 h-3.5 text-white" />
                     </button>
                   )}
@@ -1447,22 +1418,6 @@ function EchangeTenues({ products = [] }) {
           </div>
         </div>
       </div>
-      {searching && (
-        <div className="flex items-center gap-2 bg-primary/5 rounded-xl px-4 py-3">
-          <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin shrink-0" />
-          <p className="text-[12px] font-bold text-primary">Analyse de l'image en cours...</p>
-        </div>
-      )}
-      {detectedItems.length > 0 && (
-        <div className="bg-gray-50 rounded-2xl p-3 border border-gray-100">
-          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Détecté dans l'image</p>
-          <div className="flex flex-wrap gap-1.5">
-            {detectedItems.map((item, i) => (
-              <span key={i} className="bg-white text-[11px] font-bold text-gray-700 px-2.5 py-1 rounded-full border border-gray-200 shadow-sm">{item.color} {item.type}</span>
-            ))}
-          </div>
-        </div>
-      )}
       {error && <div className="bg-orange-50 border border-orange-100 rounded-2xl px-4 py-3"><p className="text-[12px] text-orange-600/80 font-medium">{error}</p></div>}
       <div className="fixed inset-x-0 z-[70] border-t border-orange-100 bg-white/95 px-4 pb-3 pt-3 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur-md" style={{ bottom: "calc(68px + env(safe-area-inset-bottom, 16px))" }}>
         <button type="button" onClick={handleExchangeCta} disabled={loading}
