@@ -365,10 +365,10 @@ const AuthenticatedApp = () => {
       <AnimatePresence mode="sync" initial={false}>
       <motion.div
         key={`${location.pathname}${location.search}`}
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
-        exit={{ x: "-12%" }}
-        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0.98, x: 8 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 1, x: -4 }}
+        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
       >
       <Suspense fallback={<SmartFallback />}><Routes location={location}>
         <Route path="/onboarding" element={<Onboarding />} />
