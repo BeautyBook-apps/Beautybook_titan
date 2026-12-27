@@ -1,6 +1,7 @@
 import BeautyImage from "@/components/ui/BeautyImage";
 import BrandMark from "@/components/ui/BrandMark";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { Check, Instagram, Link2, Mail, MessageCircle, Share2, Sparkles, X } from "lucide-react";
 
@@ -15,6 +16,7 @@ export default function DetailShareSheet({
   url: sharedUrl,
   showQrCode = false,
   qrCaption = "Scannez pour ouvrir directement ce profil",
+  onShared,
   onClose,
 }) {
   const [copied, setCopied] = useState(false);
@@ -49,6 +51,7 @@ export default function DetailShareSheet({
 
   const copyLink = async () => {
     try { await navigator.clipboard?.writeText(url); } catch {}
+    onShared?.();
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
@@ -60,12 +63,14 @@ export default function DetailShareSheet({
     }
     if (option.href) {
       window.open(option.href, "_blank", "noopener,noreferrer");
+      onShared?.();
       onClose();
       return;
     }
     if (navigator.share) {
       try {
         await navigator.share({ title, text: shareText, url });
+        onShared?.();
         onClose();
       } catch (error) {
         if (error?.name !== "AbortError") onClose();
@@ -75,13 +80,13 @@ export default function DetailShareSheet({
     await copyLink();
   };
 
-  return (
-    <div className="fixed inset-0 z-[500] flex items-end justify-center bg-slate-950/60 backdrop-blur-[2px]" onClick={onClose}>
+  const sheet = (
+    <div className="fixed inset-0 z-[2147483000] flex items-end justify-center bg-slate-950/60 backdrop-blur-[2px]" onClick={onClose}>
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="detail-share-title"
-        className="relative z-[501] w-full max-w-md overflow-hidden rounded-t-[2rem] border-t border-white/80 bg-[#fffdfb] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 shadow-[0_-18px_50px_-24px_rgba(15,23,42,0.45)]"
+        className="relative z-[2147483001] w-full max-w-md overflow-hidden rounded-t-[2rem] border-t border-white/80 bg-[#fffdfb] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-4 shadow-[0_-18px_50px_-24px_rgba(15,23,42,0.45)]"
         onClick={event => event.stopPropagation()}
       >
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true" />
@@ -143,4 +148,6 @@ export default function DetailShareSheet({
       </section>
     </div>
   );
+
+  return typeof document === "undefined" ? sheet : createPortal(sheet, document.body);
 }

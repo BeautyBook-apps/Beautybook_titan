@@ -1,7 +1,7 @@
 import BeautyImage from '@/components/ui/BeautyImage';
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, Share2, Heart, Clock, Star, MapPin, Sparkles, MessageSquare, Send, X, ShoppingCart, Scissors, Eye, Quote, MessageCircle, Instagram, Music2, Link2, Mail, Check, ChevronRight } from "lucide-react";
+import { ArrowLeft, Share2, Heart, Clock, Star, MapPin, Sparkles, MessageSquare, Send, X, ShoppingCart, Scissors, Eye, Quote, MessageCircle, Instagram, Music2, Link2, Mail, Check, ChevronRight, BookOpen } from "lucide-react";
 import VueClient from "@/pages/pro/VueClient";
 import FiltreAIModal from "@/components/modals/FiltreAIModal";
 import { entities } from '@/api/entities';
@@ -9,6 +9,7 @@ import { likesApi } from '@/api/likes';
 import apiClient from '@/lib/apiClient';
 import { useAuth } from "@/lib/AuthContext";
 import { readPageCache, mergePageCache } from "@/hooks/usePageCache";
+import DetailShareSheet from "@/components/share/DetailShareSheet";
 
 let styleViewerKey = null;
 
@@ -261,6 +262,19 @@ function CommentsSheet({ styleId, onClose }) {
 
 // ── Share Sheet ───────────────────────────────────────────────────────────────
 function ShareSheet({ title, styleId, image, category, onClose }) {
+  return (
+    <DetailShareSheet
+      title={title}
+      subtitle="Faites découvrir cette inspiration"
+      eyebrow="BeautyBook · inspiration"
+      category={category}
+      image={image}
+      url={window.location.href}
+      onShared={() => styleId && apiClient.post('/content/styles/engagement', { styleId: String(styleId), kind: 'shares' }).catch(() => {})}
+      onClose={onClose}
+    />
+  );
+
   const [copied, setCopied] = useState(false);
   const url = window.location.href;
   const options = [
@@ -282,7 +296,7 @@ function ShareSheet({ title, styleId, image, category, onClose }) {
     } else if (opt.href) { recordShare(); window.open(opt.href, "_blank", "noopener,noreferrer"); onClose(); }
     else if (navigator.share) {
       try {
-        await navigator.share({ title, text: `Découvre ce style sur BeautyBook : ${title}`, url });
+        await navigator.share({ title, text: `Découvre cette inspiration sur BeautyBook : ${title}`, url });
         recordShare();
         onClose();
       } catch (error) {
@@ -312,7 +326,7 @@ function ShareSheet({ title, styleId, image, category, onClose }) {
             </div>
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">Inspiration beauté</p>
-              <h3 id="share-style-title" className="mt-0.5 text-[18px] font-black tracking-tight text-slate-950">Partager ce style</h3>
+              <h3 id="share-style-title" className="mt-0.5 text-[18px] font-black tracking-tight text-slate-950">Partager cette inspiration</h3>
             </div>
           </div>
           <button onClick={onClose} aria-label="Fermer le partage" className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 active:scale-95">
@@ -344,7 +358,7 @@ function ShareSheet({ title, styleId, image, category, onClose }) {
             </button>
           ))}
         </div>
-        <p className="mt-5 text-center text-[10px] font-medium text-slate-400">Le lien ouvre directement ce style dans BeautyBook.</p>
+        <p className="mt-5 text-center text-[10px] font-medium text-slate-400">Le lien ouvre directement cette inspiration dans BeautyBook.</p>
       </div>
     </div>
   );
@@ -390,7 +404,7 @@ function ProvidersSection({ salons, particuliers, loading }) {
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center py-10 gap-2 bg-gray-50 rounded-2xl border border-gray-100">
             <Scissors className="w-10 h-10 text-gray-200" />
-            <p className="text-[13px] font-black text-gray-400">Aucun {tab === "SALONS" ? "salon" : "particulier"} ne propose ce style</p>
+            <p className="text-[13px] font-black text-gray-400">Aucun {tab === "SALONS" ? "salon" : "particulier"} ne propose cette inspiration</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -544,6 +558,59 @@ function ProvidersSection({ salons, particuliers, loading }) {
    );
  }
 
+function InspirationStoryPage({ inspiration, onClose }) {
+  const story = inspiration?.story || inspiration?.histoire || inspiration?.history;
+  const origin = inspiration?.origin || inspiration?.origine || inspiration?.origins;
+  const inspirationText = inspiration?.inspiration || inspiration?.meaning || inspiration?.signification;
+  const sections = [
+    { title: "L’histoire de l’inspiration", text: story || inspiration?.description || "Cette inspiration est née d’un équilibre entre gestes beauté, personnalité et envie de se révéler." },
+    { title: "Origines", text: origin || "Les origines de cette inspiration se trouvent dans les savoir-faire beauté transmis, réinterprétés avec une touche contemporaine." },
+    { title: "Ce qui la rend unique", text: inspirationText || "Sa signature repose sur ses lignes, sa texture et sa capacité à s’adapter à chaque personne." },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[2147483000] overflow-y-auto bg-[#fffaf6]" role="dialog" aria-modal="true" aria-label="Histoire de l’inspiration">
+      <header className="sticky top-0 z-10 border-b border-orange-100 bg-[#fffaf6]/95 px-5 pb-4 pt-4 shadow-sm backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-3">
+          <button onClick={onClose} aria-label="Fermer l’histoire" className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-orange-100 active:scale-95">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 text-center">
+            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">BeautyBook · inspiration</p>
+            <h2 className="truncate text-[17px] font-black text-slate-950">Son histoire</h2>
+          </div>
+          <div className="h-10 w-10" aria-hidden="true" />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-2xl px-5 pb-12 pt-6">
+        <div className="overflow-hidden rounded-[2rem] border border-orange-100 bg-white shadow-[0_16px_40px_-26px_rgba(234,88,12,0.5)]">
+          {(inspiration?.cover || inspiration?.image_url || inspiration?.thumbnail_url) && (
+            <BeautyImage src={inspiration.cover || inspiration.image_url || inspiration.thumbnail_url} alt="" className="h-56 w-full object-cover" />
+          )}
+          <div className="p-5">
+            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">Signature de l’inspiration</p>
+            <h1 className="mt-1 text-[28px] font-black leading-tight text-slate-950">{inspiration?.title || "Une inspiration BeautyBook"}</h1>
+            <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">Découvrez son histoire, ses origines et ce qui fait sa signature.</p>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-3">
+          {sections.map(section => (
+            <section key={section.title} className="rounded-[1.5rem] border border-orange-100 bg-white p-5 shadow-sm">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600"><BookOpen className="h-4 w-4" /></span>
+                <h3 className="text-[16px] font-black text-slate-950">{section.title}</h3>
+              </div>
+              <p className="text-[14px] font-medium leading-7 text-slate-600">{section.text}</p>
+            </section>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
  // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function StyleDetail() {
@@ -586,6 +653,7 @@ export default function StyleDetail() {
   const [showAIModal, setShowAIModal] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showStory, setShowStory] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const trackedViewRef = useRef("");
@@ -837,7 +905,7 @@ export default function StyleDetail() {
     return (
       <div className="flex items-center justify-center min-h-screen bg-white">
         <div className="text-center px-8">
-          <p className="text-[16px] font-black text-gray-700 mb-2">Style introuvable</p>
+          <p className="text-[16px] font-black text-gray-700 mb-2">Inspiration introuvable</p>
           <button onClick={handleBack} className="text-primary font-black text-[13px]">← Retour</button>
         </div>
       </div>
@@ -859,7 +927,7 @@ export default function StyleDetail() {
         <button onClick={handleBack} aria-label="Retour à la publication" className="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 active:scale-95 transition-all hover:bg-gray-200">
           <ArrowLeft className="w-5 h-5 text-gray-700" />
         </button>
-        <span className="text-[15px] font-black text-gray-900">Détail du Style</span>
+        <span className="text-[15px] font-black text-gray-900">Détail de l’inspiration</span>
         <div className="flex gap-2">
           <button onClick={() => setShowShare(true)} className="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 active:scale-95 transition-all hover:bg-gray-200">
             <Share2 className="w-4.5 h-4.5 text-gray-600" />
@@ -875,7 +943,7 @@ export default function StyleDetail() {
         <HeroSlider media={mediaList} onImageClick={(idx) => { setLightboxIndex(idx); setLightboxOpen(true); }} />
         <div className="absolute bottom-0 left-0 right-0 px-5 pb-5 z-10">
           <span className="inline-block bg-primary/90 backdrop-blur-sm rounded-full px-3 py-1 text-white text-[9px] font-black uppercase tracking-widest mb-2">
-            {st.badge || st.category || "STYLE TENDANCE"}
+            {st.badge || st.category || "INSPIRATION TENDANCE"}
           </span>
           <h1 className="text-white text-[28px] font-black leading-tight drop-shadow-lg">{st.title}</h1>
           {st.duration && (
@@ -898,7 +966,7 @@ export default function StyleDetail() {
             </div>
             <div>
               <p className="text-[16px] font-black text-gray-900">Filtre AI & Recommandations</p>
-              <p className="text-[12px] text-gray-500 leading-relaxed mt-1">Découvrez si ce style correspond à la forme de votre visage.</p>
+      <p className="text-[12px] text-gray-500 leading-relaxed mt-1">Découvrez si cette inspiration correspond à la forme de votre visage.</p>
             </div>
           </div>
           <button onClick={() => setShowAIModal(true)}
@@ -908,7 +976,7 @@ export default function StyleDetail() {
           </button>
         </div>
 
-        {/* Détails du Style */}
+        {/* Détails de l'inspiration */}
         {st.description && (
           <section className="relative overflow-hidden rounded-[2rem] border border-orange-100/90 bg-gradient-to-br from-[#fff7ee] via-white to-[#fffaf2] p-5 shadow-[0_14px_36px_-24px_rgba(234,88,12,0.55)]">
             <div className="pointer-events-none absolute -right-14 -top-16 h-40 w-40 rounded-full bg-orange-200/35 blur-3xl" aria-hidden="true" />
@@ -921,9 +989,9 @@ export default function StyleDetail() {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="h-1.5 w-8 rounded-full bg-orange-500" aria-hidden="true" />
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-600">Signature du style</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-orange-600">Signature de l’inspiration</p>
                 </div>
-                <h2 className="mt-1 text-[20px] font-black tracking-tight text-slate-950">L’histoire de cette création</h2>
+                <h2 className="mt-1 text-[20px] font-black tracking-tight text-slate-950">L’histoire de cette inspiration</h2>
               </div>
             </div>
 
@@ -941,6 +1009,15 @@ export default function StyleDetail() {
                 <span className="h-1.5 w-1.5 rounded-full bg-orange-500" aria-hidden="true" />
                 <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Inspiration BeautyBook</span>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowStory(true)}
+                className="relative mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#E8732A] to-[#E84466] px-4 py-3.5 text-[11px] font-black uppercase tracking-widest text-white shadow-lg shadow-orange-500/20 transition-all hover:brightness-105 active:scale-[0.98]"
+              >
+                <BookOpen className="h-4 w-4" />
+                Découvrir l’histoire de l’inspiration
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
           </section>
         )}
@@ -990,10 +1067,10 @@ export default function StyleDetail() {
           </div>
         )}
 
-        {/* Qui propose ce style ? — données réelles */}
+        {/* Qui propose cette inspiration ? — données réelles */}
         <div ref={profilsRef}>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[20px] font-black text-gray-900">Qui propose ce style ?</h2>
+            <h2 className="text-[20px] font-black text-gray-900">Qui propose cette inspiration ?</h2>
             <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
               {providers.salons.length + providers.particuliers.length} résultat{providers.salons.length + providers.particuliers.length > 1 ? "s" : ""}
             </span>
@@ -1005,7 +1082,7 @@ export default function StyleDetail() {
           />
         </div>
 
-        {/* Styles similaires — toujours visible, même si la liste est vide */}
+        {/* Inspirations similaires — toujours visible, même si la liste est vide */}
         <section aria-labelledby="similar-styles-title" className="rounded-[1.75rem] border border-orange-100 bg-gradient-to-br from-[#fffaf5] via-white to-[#fff7ed] p-4 shadow-[0_14px_36px_-28px_rgba(234,88,12,0.65)]">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
@@ -1013,7 +1090,7 @@ export default function StyleDetail() {
                 <span className="h-1.5 w-7 rounded-full bg-primary" aria-hidden="true" />
                 <span className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">À découvrir</span>
               </div>
-              <h2 id="similar-styles-title" className="text-[20px] font-black tracking-tight text-slate-950">Styles similaires</h2>
+              <h2 id="similar-styles-title" className="text-[20px] font-black tracking-tight text-slate-950">Inspirations similaires</h2>
             </div>
             <button
               type="button"
@@ -1026,7 +1103,7 @@ export default function StyleDetail() {
           </div>
 
           {loadingSimilarStyles ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true" aria-label="Chargement des styles similaires">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true" aria-label="Chargement des inspirations similaires">
               {[1, 2, 3].map((item) => (
                 <div key={item} className="overflow-hidden rounded-2xl border border-orange-100 bg-white">
                   <div className="h-44 animate-pulse bg-orange-100/70" />
@@ -1040,7 +1117,7 @@ export default function StyleDetail() {
           ) : similarStyles.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-orange-200 bg-white/80 px-5 py-8 text-center">
               <Scissors className="mx-auto mb-2 h-8 w-8 text-orange-200" aria-hidden="true" />
-              <p className="text-[13px] font-black text-slate-600">Aucun style similaire pour le moment</p>
+              <p className="text-[13px] font-black text-slate-600">Aucune inspiration similaire pour le moment</p>
               <p className="mt-1 text-[11px] font-medium text-slate-400">De nouvelles inspirations arrivent bientôt.</p>
             </div>
           ) : (
@@ -1055,18 +1132,18 @@ export default function StyleDetail() {
                   <button
                     key={item.id}
                     type="button"
-                    aria-label={`Ouvrir le style ${item.title || "similaire"}`}
+                    aria-label={`Ouvrir l’inspiration ${item.title || "similaire"}`}
                     onClick={() => navigate(`/style/${item.id}`, { state: { ...item, cover, images: itemImages } })}
                     className="group relative min-h-[220px] overflow-hidden rounded-2xl bg-slate-100 text-left shadow-sm ring-1 ring-black/5 transition-transform duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
                   >
                     {cover ? (
-                      <BeautyImage src={cover} alt={item.title || "Style similaire"} loading="lazy" decoding="async" className="h-full min-h-[220px] w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                      <BeautyImage src={cover} alt={item.title || "Inspiration similaire"} loading="lazy" decoding="async" className="h-full min-h-[220px] w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                     ) : (
                       <div className="flex min-h-[220px] items-center justify-center bg-orange-50"><Scissors className="h-8 w-8 text-orange-200" aria-hidden="true" /></div>
                     )}
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
                     <div className="absolute inset-x-0 bottom-0 p-3">
-                      <p className="line-clamp-2 text-[12px] font-black leading-tight text-white">{item.title || "Style beauté"}</p>
+                      <p className="line-clamp-2 text-[12px] font-black leading-tight text-white">{item.title || "Inspiration beauté"}</p>
                       {(item.subcategory || item.category) && (
                         <span className="mt-1 inline-flex max-w-full rounded-full bg-white/90 px-2 py-0.5 text-[8px] font-black uppercase tracking-wide text-slate-700">
                           {item.subcategory || item.category}
@@ -1087,6 +1164,7 @@ export default function StyleDetail() {
 
       {/* Modals */}
       {lightboxOpen && <ImageLightbox media={mediaList} initialIndex={lightboxIndex} onClose={() => setLightboxOpen(false)} />}
+      {showStory && <InspirationStoryPage inspiration={st} onClose={() => setShowStory(false)} />}
       {showAIModal && (
         <FiltreAIModal
           styleTitle={st.title}

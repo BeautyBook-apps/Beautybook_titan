@@ -15,6 +15,7 @@ import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCa
 import { useTheme } from "@/hooks/useTheme";
 import SearchMasonryResults from "@/components/search/SearchMasonryResults";
 import BrandMark from "@/components/ui/BrandMark";
+import DetailShareSheet from "@/components/share/DetailShareSheet";
 
 const TABS = ["Réels", "Conseils", "Tutos"];
 const SPEEDS = [0.5, 1, 1.5, 2, 5, 10];
@@ -489,7 +490,17 @@ function CommentsSheet({ reel, onClose, onCommentCountChange }) {
 }
 
 // ── Share Sheet ───────────────────────────────────────────────────────────────
-function ShareSheet({ onClose, reelUrl, reelTitle }) {
+function ShareSheet({ onClose, reelUrl, reelTitle, reelImage }) {
+  return (
+    <DetailShareSheet
+      title={reelTitle || "Regarde ce réel sur BeautyBook !"}
+      eyebrow="BeautyBook · réseau social"
+      image={reelImage}
+      url={reelUrl}
+      onClose={onClose}
+    />
+  );
+
   const [copied, setCopied] = useState(false);
   const shareUrl = reelUrl || window.location.href;
   const shareText = reelTitle || "Regarde ce réel sur BeautyBook !";
@@ -1661,6 +1672,7 @@ export default function Reels() {
           onClose={() => setShowShare(null)}
           reelUrl={`${window.location.origin}/reels?id=${showShare.id}`}
           reelTitle={showShare.title || "Regarde ce réel sur BeautyBook !"}
+          reelImage={showShare.image_url || showShare.thumbnail_url || showShare.cover_url || showShare.media_url}
         />
       )}
 

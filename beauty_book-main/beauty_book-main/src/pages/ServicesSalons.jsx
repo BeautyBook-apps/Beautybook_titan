@@ -24,6 +24,7 @@ import { isProfilParticulier, isProfilSalon } from "@/lib/annonces";
 import { SALON_CATEGORIES, SERVICE_STYLE_CATEGORIES, SERVICE_QUICK_FILTERS } from "@/lib/categories";
 import { BEAUTY_CATEGORY_ICONS } from "@/components/home/CategoryIcons";
 import { useCachedState, readPageCache, mergePageCache } from "@/hooks/usePageCache";
+import DetailShareSheet from "@/components/share/DetailShareSheet";
 import './Recherche.css';
 import './ServicesSalons.css';
 
@@ -379,19 +380,19 @@ function OffreSheet({ style, onClose, navigate }) {
             </div>
           )}
           <div>
-            <p className="text-[10px] font-black text-primary uppercase tracking-widest mb-0.5">Style sélectionné</p>
+            <p className="text-[10px] font-black text-primary uppercase tracking-widest mb-0.5">Inspiration sélectionnée</p>
             <h3 className="text-[17px] font-black leading-tight" style={{ color: textPrimary }}>{style.title}</h3>
             {style.category && <span className="text-[11px] font-medium" style={{ color: textSecondary }}>{style.category}</span>}
           </div>
         </div>
         <div className="space-y-3">
           {[
-            { emoji: "✨", title: "Essayer le Filtre AI", sub: "Simulez ce style sur votre photo", scrollTo: "ai" },
-            { emoji: "🛍️", title: "Voir les produits utilisés", sub: "Retrouvez tous les produits de ce look", scrollTo: "produits" },
-            { emoji: "👤", title: "Voir les profils pros", sub: "Qui propose ce style près de vous", scrollTo: "profils" },
+            { emoji: "✨", title: "Essayer le Filtre AI", sub: "Simulez cette inspiration sur votre photo", scrollTo: "ai" },
+            { emoji: "🛍️", title: "Voir les produits utilisés", sub: "Retrouvez tous les produits de cette inspiration", scrollTo: "produits" },
+            { emoji: "👤", title: "Voir les profils pros", sub: "Qui propose cette inspiration près de vous", scrollTo: "profils" },
           ].map(({ emoji, title, sub, scrollTo }) => (
             <button key={scrollTo}
-              onClick={() => { onClose(); navigate(`/style/${style.id}`, { state: { ...style, cover: style.img, images: style.images, video_url: style.video_url, badge: style.category || "STYLE", category: style.category, description: style.description, likes: style.likes, _scrollTo: scrollTo } }); }}
+              onClick={() => { onClose(); navigate(`/style/${style.id}`, { state: { ...style, cover: style.img, images: style.images, video_url: style.video_url, badge: style.category || "INSPIRATION", category: style.category, description: style.description, likes: style.likes, _scrollTo: scrollTo } }); }}
               className="w-full flex items-center gap-4 rounded-2xl p-4 active:scale-[0.98] transition-all border"
               style={{ background: rowBg, borderColor }}
             >
@@ -430,7 +431,7 @@ function ImmobilierPopup({ onClose, onView }) {
             <p className="text-[15px] font-black text-gray-900">Espaces beauté disponibles</p>
           </div>
         </div>
-        <p className="text-[13px] text-gray-500 font-medium mb-4">Vous avez aimé ce style ? Trouvez un espace pro pour réaliser cette prestation.</p>
+        <p className="text-[13px] text-gray-500 font-medium mb-4">Vous avez aimé cette inspiration ? Trouvez un espace pro pour réaliser cette prestation.</p>
         <button onClick={onView} className="w-full bg-primary text-white font-black text-[13px] uppercase tracking-widest py-3.5 rounded-2xl shadow-md shadow-primary/30 active:scale-95 transition-all">
           Voir les espaces disponibles →
         </button>
@@ -442,6 +443,19 @@ function ImmobilierPopup({ onClose, onView }) {
 
 // ── Share Sheet style ──────────────────────────────────────────────────────────
 function StyleShareSheet({ style, onClose }) {
+  return (
+    <DetailShareSheet
+      title={style?.title || "Une inspiration BeautyBook"}
+      subtitle="Faites découvrir cette inspiration"
+      eyebrow="BeautyBook · inspiration"
+      category={style?.category || style?.badge}
+      image={style?.img}
+      url={`${window.location.origin}/style/${style?.id || ""}`}
+      onShared={() => style?.id && apiClient.post('/content/styles/engagement', { styleId: String(style.id), kind: 'shares' }).catch(() => {})}
+      onClose={onClose}
+    />
+  );
+
   const [copied, setCopied] = useState(false);
   const url = window.location.origin + `/style/${style.id}`;
   const text = `${style.title} — BeautyBook`;
@@ -613,7 +627,7 @@ function StyleAdvancedFilterBar({ styles = [], value, onChange, activeCategory =
 
   return (
     <div className="shrink-0 border-b border-gray-100 bg-white px-3 py-2">
-      <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-1" role="toolbar" aria-label="Filtres des styles">
+      <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-1" role="toolbar" aria-label="Filtres des inspirations">
         <button type="button" onClick={() => setOpen(true)} className="min-h-11 shrink-0 flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 text-[13px] font-bold text-gray-600 shadow-sm">
           <SlidersHorizontal size={16} /> Trier {activeCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] text-white">{activeCount}</span>}
         </button>
@@ -639,7 +653,7 @@ function StyleAdvancedFilterBar({ styles = [], value, onChange, activeCategory =
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-gray-200" />
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <p className="text-[20px] font-black text-gray-900">Filtrer les styles</p>
+                <p className="text-[20px] font-black text-gray-900">Filtrer les inspirations</p>
                 <p className="mt-1 text-[12px] font-medium text-gray-400">Filtres synchronisés avec le panneau admin</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fermer les filtres" className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-500"><X size={20} /></button>
@@ -678,7 +692,7 @@ function StyleAdvancedFilterBar({ styles = [], value, onChange, activeCategory =
             </div>
             <div className="mt-5 flex gap-3">
               <button type="button" onClick={reset} className="min-h-12 flex-1 rounded-xl border border-gray-200 text-[12px] font-black uppercase tracking-wide text-gray-600">Réinitialiser</button>
-              <button type="button" onClick={() => setOpen(false)} className="min-h-12 flex-1 rounded-xl bg-primary text-[12px] font-black uppercase tracking-wide text-white shadow-lg shadow-orange-200">Voir les styles</button>
+              <button type="button" onClick={() => setOpen(false)} className="min-h-12 flex-1 rounded-xl bg-primary text-[12px] font-black uppercase tracking-wide text-white shadow-lg shadow-orange-200">Voir les inspirations</button>
             </div>
           </div>
         </div>,
@@ -1122,7 +1136,7 @@ function StylesTab({ activeCategory, quickFilter, onQuickFilterConsumed, returnC
       activeTab: "STYLES",
     });
     navigate(`/style/${style.id}`, {
-      state: { id: style.id, title: style.title, cover: style.img, images: style.images, video_url: style.video_url, badge: style.subcategory || style.category || "STYLE", category: style.category, subcategory: style.subcategory, description: style.description, likes: likeCounts[style.id] || style.likes, comments: style.comments, returnTo: "/services-salons?tab=STYLES", restoreStylesContext }
+      state: { id: style.id, title: style.title, cover: style.img, images: style.images, video_url: style.video_url, badge: style.subcategory || style.category || "INSPIRATION", category: style.category, subcategory: style.subcategory, description: style.description, likes: likeCounts[style.id] || style.likes, comments: style.comments, returnTo: "/services-salons?tab=STYLES", restoreStylesContext }
     });
   };
 

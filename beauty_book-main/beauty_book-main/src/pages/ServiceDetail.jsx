@@ -12,6 +12,7 @@ import PostServiceReview from "@/components/reservation/PostServiceReview";
 import FiltreAIModal from "@/components/modals/FiltreAIModal";
 import Lightbox from "@/components/ui/Lightbox";
 import ShowcaseSection from "@/components/showcase/ShowcaseSection";
+import DetailShareSheet from "@/components/share/DetailShareSheet";
 import { entities } from '@/api/entities';
 import { useLocale } from "@/hooks/useLocale";
 import { readPageCache, writePageCache, mergePageCache } from "@/hooks/usePageCache";
@@ -105,6 +106,19 @@ function ScrollToTopButton() {
 
 /* ── Service share sheet ───────────────────────────────────────────── */
 function ServiceShareSheet({ service, salonName, image, price, formatPrice, onClose }) {
+  return (
+    <DetailShareSheet
+      title={service?.title || "Ce service BeautyBook"}
+      subtitle={salonName}
+      eyebrow="BeautyBook · prestation"
+      category={service?.category}
+      image={image}
+      price={price > 0 ? formatPrice(price) : undefined}
+      description={service?.description}
+      onClose={onClose}
+    />
+  );
+
   const [copied, setCopied] = useState(false);
   const url = window.location.href;
   const title = service?.title || "Ce service BeautyBook";

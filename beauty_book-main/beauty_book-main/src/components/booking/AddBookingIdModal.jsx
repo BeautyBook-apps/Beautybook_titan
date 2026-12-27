@@ -51,9 +51,9 @@ export default function AddBookingIdModal({ onFound, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center">
+    <div className="fixed inset-0 z-[2147483000] flex items-end justify-center">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white w-full rounded-t-3xl px-5 pt-4 pb-10 z-10">
+      <div className="relative z-[2147483001] w-full rounded-t-3xl bg-white px-5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pt-4">
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
         <div className="flex items-center justify-between mb-1">
           <h2 className="text-[18px] font-black text-gray-900">Ajouter un ID de réservation</h2>

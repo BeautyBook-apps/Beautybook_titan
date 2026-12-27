@@ -74,15 +74,6 @@ function HeroSlider({ banners, user, navigate }) {
         {/* Overlay opacité configurable */}
         <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${banner.overlay_opacity ?? 0.55})` }} />
         <div className="absolute inset-0 p-4 sm:p-5 flex flex-col justify-between">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-sm text-white text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-full border border-white/30">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              {banner.badge || "Offre"}
-            </span>
-            <span className="inline-flex items-center gap-1.5 bg-black/25 backdrop-blur-sm text-white/90 text-[10px] font-bold px-3 py-1.5 rounded-full border border-white/15">
-              <Search className="w-3.5 h-3.5" aria-hidden="true" /> Recherche centrale
-            </span>
-          </div>
           <div>
             <h2 className="text-white text-[24px] font-black leading-tight whitespace-pre-line drop-shadow-sm">{banner.title || ""}</h2>
             {banner.subtitle && <p className="text-white/85 text-[12px] font-medium mt-1">{banner.subtitle}</p>}

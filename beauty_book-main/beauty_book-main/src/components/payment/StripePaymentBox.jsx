@@ -38,6 +38,7 @@ function StripeCardFormInner({
   isProcessing = false,
   showSubmitButton = true,
   onCardChange = null,
+  hideProviderBrand = false,
 }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -200,7 +201,7 @@ function StripeCardFormInner({
               }}
             />
           </div>
-          <SecurityBadge />
+          <SecurityBadge hideProviderBrand={hideProviderBrand} />
         </div>
       )}
 
@@ -212,7 +213,7 @@ function StripeCardFormInner({
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-primary" />
                 <span className="text-[13px] font-black text-gray-800">
-                  Formulaire de paiement Stripe
+                  {hideProviderBrand ? "Paiement sécurisé" : "Formulaire de paiement Stripe"}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400">
@@ -232,7 +233,7 @@ function StripeCardFormInner({
               />
             </div>
 
-            <SecurityBadge className="mt-3 pt-3 border-t border-gray-100" />
+            <SecurityBadge className="mt-3 pt-3 border-t border-gray-100" hideProviderBrand={hideProviderBrand} />
           </div>
 
           {cardError && (
@@ -246,12 +247,12 @@ function StripeCardFormInner({
               type="button"
               onClick={handleCardSubmit}
               disabled={!stripe || !cardComplete || loading || isProcessing}
-              className="w-full py-4 bg-primary hover:bg-primary/95 text-white rounded-2xl text-[13px] font-black uppercase tracking-widest shadow-xl shadow-primary/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full py-4 bg-gradient-to-r from-[#E8732A] to-[#E84466] hover:brightness-105 text-white rounded-3xl text-[13px] font-black uppercase tracking-widest shadow-xl shadow-primary/30 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {loading || isProcessing ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Traitement sécurisé Stripe...</span>
+                  <span>{hideProviderBrand ? "Validation du paiement..." : "Traitement sécurisé Stripe..."}</span>
                 </>
               ) : (
                 <>
@@ -259,8 +260,8 @@ function StripeCardFormInner({
                   <span>
                     {buttonLabel ||
                       (amount
-                        ? `Payer ${amount} € avec Stripe`
-                        : "Confirmer le paiement Stripe")}
+                        ? `Payer ${amount} €`
+                        : "Confirmer le paiement")}
                   </span>
                 </>
               )}
@@ -333,7 +334,7 @@ function StripeCardFormInner({
               />
             </PayPalScriptProvider>
           </div>
-          <SecurityBadge />
+          <SecurityBadge hideProviderBrand={hideProviderBrand} />
         </div>
       )}
     </div>
@@ -341,7 +342,7 @@ function StripeCardFormInner({
 }
 
 /* ── Badge sécurité réutilisable ── */
-function SecurityBadge({ className = "" }) {
+function SecurityBadge({ className = "", hideProviderBrand = false }) {
   return (
     <div
       className={`flex items-center justify-between text-[10px] text-gray-400 font-medium ${className}`}
@@ -350,9 +351,11 @@ function SecurityBadge({ className = "" }) {
         <ShieldCheck className="w-3.5 h-3.5" />
         <span>Sécurisé TLS 256 bits</span>
       </div>
-      <span className="text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full font-black uppercase tracking-wider flex items-center gap-1">
-        <Lock className="w-2.5 h-2.5" /> Stripe Direct
-      </span>
+      {!hideProviderBrand && (
+        <span className="text-purple-600 bg-purple-50 px-2 py-0.5 rounded-full font-black uppercase tracking-wider flex items-center gap-1">
+          <Lock className="w-2.5 h-2.5" /> Stripe Direct
+        </span>
+      )}
     </div>
   );
 }

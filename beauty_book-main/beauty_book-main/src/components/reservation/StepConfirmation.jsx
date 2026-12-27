@@ -226,10 +226,10 @@ function PaymentCardForm({ amount, onPay, saving, savedCards = [], selectedCardI
       <div className="flex items-center justify-between pb-2 border-b border-gray-100">
         <div>
           <p className="text-[11px] font-black text-primary uppercase tracking-widest mb-0.5">Paiement par carte sécurisé</p>
-          <p className="text-[12px] text-gray-500 font-medium">Traité directement par Stripe</p>
+          <p className="text-[12px] text-gray-500 font-medium">Validation sécurisée de votre réservation</p>
         </div>
-        <span className="text-[11px] font-black text-purple-700 bg-purple-50 px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1.5 border border-purple-200">
-          <Lock className="w-3 h-3 text-purple-600" /> Stripe
+        <span className="text-[11px] font-black text-green-700 bg-green-50 px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1.5 border border-green-200">
+          <Shield className="w-3 h-3 text-green-600" /> Sécurisé
         </span>
       </div>
 
@@ -317,7 +317,7 @@ function PaymentCardForm({ amount, onPay, saving, savedCards = [], selectedCardI
               className="w-full py-4 rounded-2xl font-black text-[14px] uppercase tracking-widest text-white flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-orange-500/20 bg-primary"
             >
               <Lock className="w-4 h-4" />
-              Payer {amount}€ avec Stripe
+              Confirmer la réservation
             </button>
           </div>
         </div>
@@ -325,8 +325,9 @@ function PaymentCardForm({ amount, onPay, saving, savedCards = [], selectedCardI
         <>
           <StripePaymentBox
             amount={amount}
-            buttonLabel={`Payer ${amount}€ avec Stripe`}
+            buttonLabel="Confirmer la réservation"
             isProcessing={paying || saving}
+            hideProviderBrand
             onSuccess={handleStripeSuccess}
           />
 
@@ -1071,7 +1072,7 @@ export default function StepConfirmation({ booking, onConfirm, onBack }) {
   return (
     <div className="min-h-screen bg-white flex flex-col">
       {/* Header */}
-      <div className="px-5 pt-12 pb-4 flex items-center justify-between border-b border-gray-100">
+      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl px-5 pt-12 pb-4 flex items-center justify-between border-b border-gray-100 shadow-sm">
         <button onClick={onBack} className="w-9 h-9 flex items-center justify-center active:scale-95 transition-all">
           <ArrowLeft className="w-5 h-5 text-gray-900" />
         </button>

@@ -21,7 +21,7 @@ const entityTabs = [
   ['Services', 'Services', Scissors],
   ['Salons', 'Salons Pro', Building2],
   ['Particuliers', 'Particuliers', UserCheck],
-  ['Styles', 'Styles & Looks', Palette],
+  ['Styles', 'Inspirations', Palette],
   ['Bundles', 'Packs & Bundles', Package],
 ];
 
@@ -586,7 +586,7 @@ export default function Recherche() {
               Votre prochaine<br />
               <em>parenthèse beauté.</em>
             </h1>
-            <p>Un style, un soin, une adresse qui vous ressemble.</p>
+            <p>Une inspiration, un soin, une adresse qui vous ressemble.</p>
           </div>
           <button className="discovery-maria" onClick={openMaria}>
             <span className="discovery-maria-icon"><Sparkles size={22} /></span>
@@ -602,13 +602,13 @@ export default function Recherche() {
         <div className="discovery-searchbar relative" ref={searchBarRef}>
           <label className="discovery-query">
             <Search size={20} aria-hidden="true" />
-            <span className="sr-only">Rechercher un salon, service, particulier, style ou bundle</span>
+            <span className="sr-only">Rechercher un salon, service, particulier, inspiration ou bundle</span>
             <input 
               type="search" 
               value={q} 
               onChange={e => { updateParams({ q: e.target.value }); setShowSuggestionsR(true); }}
               onFocus={() => setShowSuggestionsR(true)}
-              placeholder="Chercher un salon, particulier, service, style..." 
+              placeholder="Chercher un salon, particulier, service, inspiration..."
               autoComplete="off"
             />
           </label>
@@ -616,6 +616,15 @@ export default function Recherche() {
             <SlidersHorizontal size={18} />
             <span>Filtres</span>
             {filterCount > 0 && <b>{filterCount}</b>}
+          </button>
+          <button
+            type="button"
+            className="discovery-search-submit"
+            aria-label="Lancer la recherche"
+            onClick={() => { setShowSuggestionsR(false); updateParams({ q: q.trim() }); }}
+          >
+            <Search size={17} />
+            <span>Rechercher</span>
           </button>
           <SearchSuggestionsDropdown
             query={q}
@@ -696,9 +705,9 @@ export default function Recherche() {
         <section className="discovery-results" aria-labelledby="results-title">
           <div className="discovery-section-head">
             <div>
-              <p className="discovery-eyebrow"><Sparkles size={14} /> TROUVEZ VOTRE BONHEUR</p>
+              <p className="discovery-eyebrow"><Sparkles size={14} /> {entityType === 'Styles' ? 'INSPIRATIONS TENDANCES' : 'TROUVEZ VOTRE BONHEUR'}</p>
               <h2 id="results-title">
-                {q ? 'Résultats de votre recherche' : entityType !== 'Tous' ? `Recherche : ${entityType}` : 'Les pépites à découvrir'}
+                {q ? 'Résultats de votre recherche' : entityType === 'Styles' ? 'Inspirations tendances' : entityType !== 'Tous' ? `Recherche : ${entityType}` : 'Les pépites à découvrir'}
                 <span aria-live="polite">
                   {loading ? 'Recherche en cours…' : error ? '' : `${activeItems.length} disponible${activeItems.length > 1 ? 's' : ''}`}
                 </span>
@@ -718,7 +727,7 @@ export default function Recherche() {
           </div>
 
           <div className="discovery-result-tools">
-            <p>Découvrez les salons, pros à domicile, styles et packs faits pour vous.</p>
+            <p>Découvrez les salons, pros à domicile, inspirations et packs faits pour vous.</p>
             <label>Trier par 
               <select aria-label="Trier les résultats" value={sort} onChange={e => updateParams({ sort: e.target.value })}>
                 <option value="recent">Nouveautés</option>
@@ -937,11 +946,11 @@ export default function Recherche() {
                             <article className="discovery-style style-item-card" onClick={() => navigate('/style/' + item.id)}>
                               <BeautyImage src={item.image_url || item.images?.[0]} alt={item.title || 'Inspiration look'} loading="lazy" />
                               <span className="entity-badge style-badge">
-                                <Palette size={12} /> Style / Look
+                                <Palette size={12} /> Inspiration
                               </span>
                               <div className="style-overlay-content">
                                 <small>{item.category || 'Inspiration'}</small>
-                                <strong>{item.title || 'Découvrir ce style'}</strong>
+                                <strong>{item.title || 'Découvrir cette inspiration'}</strong>
                               </div>
                               <ArrowUpRight size={18} className="style-arrow" />
                             </article>
@@ -982,7 +991,7 @@ export default function Recherche() {
                               <div className="service-card-divider" />
                               <div className="service-actions">
                                 <button type="button" className="service-action ai" onClick={openMaria}><Sparkles size={15} /> Filtre IA</button>
-                                <button type="button" className="service-action style" onClick={openMaria}><Palette size={15} /> Style associé</button>
+                                <button type="button" className="service-action style" onClick={openMaria}><Palette size={15} /> Inspiration associée</button>
                               </div>
                               <div className="service-card-footer">
                                 <span className="service-duration"><Clock size={16} /> {serviceDuration} min</span>
@@ -1006,7 +1015,7 @@ export default function Recherche() {
                 <div className="discovery-empty">
                   <Search size={36} />
                   <h3>{hasCriteria ? 'Aucun résultat dans cette catégorie.' : 'Les prochaines adresses arrivent.'}</h3>
-                  <p>{hasCriteria ? 'Essayez de basculer d\'onglet (Salons, Particuliers, Styles, Bundles), d\'élargir la ville ou les filtres.' : 'Les professionnels apparaîtront ici dès leur enregistrement.'}</p>
+                  <p>{hasCriteria ? 'Essayez de basculer d\'onglet (Salons, Particuliers, Inspirations, Bundles), d\'élargir la ville ou les filtres.' : 'Les professionnels apparaîtront ici dès leur enregistrement.'}</p>
                   {hasCriteria && (
                     <button className="discovery-primary" onClick={() => updateParams({ q: '', category: 'Tous', entity: 'Tous', ...emptyFilters })}>
                       Effacer la recherche
@@ -1024,7 +1033,7 @@ export default function Recherche() {
           <div>
             <p className="discovery-eyebrow">ASSISTANTE IA MARIA</p>
             <h2>Trouvons votre prestation ou salon idéal ?</h2>
-            <p>Discutez directement avec Maria pour dénicher les meilleurs styles, particuliers ou salons.</p>
+            <p>Discutez directement avec Maria pour dénicher les meilleures inspirations, particuliers ou salons.</p>
           </div>
           <button className="discovery-primary" onClick={openMaria}>
             Parler à Maria <ArrowUpRight size={18} />

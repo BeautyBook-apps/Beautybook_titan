@@ -17,7 +17,7 @@ const HIDDEN_PATHS = [
   "/pro/abonnements",
   "/pro/gestion-styles", "/pro/promo-service",
   "/devenir-pro", "/modifier-profil",
-  "/modifier-profil-client", "/programme-fidelite", "/notifications",
+  "/modifier-profil-client", "/notifications",
   "/produit", "/boutique/", "/immobilier/", "/service/", "/reservation",
   "/live-detail/",
 ];
