@@ -362,13 +362,13 @@ const AuthenticatedApp = () => {
         open={showGlobalAuthModal && !isAuthPage && !isSpecialRoute}
         onClose={() => setShowGlobalAuthModal(false)}
       />
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence mode="sync" initial={false}>
       <motion.div
         key={`${location.pathname}${location.search}`}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "-12%" }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
       >
       <Suspense fallback={<SmartFallback />}><Routes location={location}>
         <Route path="/onboarding" element={<Onboarding />} />
