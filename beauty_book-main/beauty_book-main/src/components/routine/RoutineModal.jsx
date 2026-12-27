@@ -165,7 +165,7 @@ export default function RoutineModal({ onClose, onCreated, prefill = null }) {
   };
 
   const sheet = (
-    <div className="fixed inset-0 z-[2147483000] flex items-end">
+    <div className="fixed inset-0 flex items-end" style={{ zIndex: 2147483647 }} role="dialog" aria-modal="true" aria-label="Choisir une routine">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] flex max-h-[85vh] w-full flex-col rounded-t-3xl bg-white" style={{ paddingBottom: "calc(90px + env(safe-area-inset-bottom, 16px))" }}>
         {/* Handle */}

@@ -10,6 +10,7 @@ import apiClient from '@/lib/apiClient';
 import { useAuth } from "@/lib/AuthContext";
 import { readPageCache, mergePageCache } from "@/hooks/usePageCache";
 import DetailShareSheet from "@/components/share/DetailShareSheet";
+import InspirationStoryPage from "@/components/inspiration/InspirationStoryPage";
 
 let styleViewerKey = null;
 
@@ -557,59 +558,6 @@ function ProvidersSection({ salons, particuliers, loading }) {
      </div>
    );
  }
-
-function InspirationStoryPage({ inspiration, onClose }) {
-  const story = inspiration?.story || inspiration?.histoire || inspiration?.history;
-  const origin = inspiration?.origin || inspiration?.origine || inspiration?.origins;
-  const inspirationText = inspiration?.inspiration || inspiration?.meaning || inspiration?.signification;
-  const sections = [
-    { title: "L’histoire de l’inspiration", text: story || inspiration?.description || "Cette inspiration est née d’un équilibre entre gestes beauté, personnalité et envie de se révéler." },
-    { title: "Origines", text: origin || "Les origines de cette inspiration se trouvent dans les savoir-faire beauté transmis, réinterprétés avec une touche contemporaine." },
-    { title: "Ce qui la rend unique", text: inspirationText || "Sa signature repose sur ses lignes, sa texture et sa capacité à s’adapter à chaque personne." },
-  ];
-
-  return (
-    <div className="fixed inset-0 z-[2147483000] overflow-y-auto bg-[#fffaf6]" role="dialog" aria-modal="true" aria-label="Histoire de l’inspiration">
-      <header className="sticky top-0 z-10 border-b border-orange-100 bg-[#fffaf6]/95 px-5 pb-4 pt-4 shadow-sm backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3">
-          <button onClick={onClose} aria-label="Fermer l’histoire" className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-orange-100 active:scale-95">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <div className="min-w-0 text-center">
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">BeautyBook · inspiration</p>
-            <h2 className="truncate text-[17px] font-black text-slate-950">Son histoire</h2>
-          </div>
-          <div className="h-10 w-10" aria-hidden="true" />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-2xl px-5 pb-12 pt-6">
-        <div className="overflow-hidden rounded-[2rem] border border-orange-100 bg-white shadow-[0_16px_40px_-26px_rgba(234,88,12,0.5)]">
-          {(inspiration?.cover || inspiration?.image_url || inspiration?.thumbnail_url) && (
-            <BeautyImage src={inspiration.cover || inspiration.image_url || inspiration.thumbnail_url} alt="" className="h-56 w-full object-cover" />
-          )}
-          <div className="p-5">
-            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-orange-600">Signature de l’inspiration</p>
-            <h1 className="mt-1 text-[28px] font-black leading-tight text-slate-950">{inspiration?.title || "Une inspiration BeautyBook"}</h1>
-            <p className="mt-2 text-[13px] font-medium leading-relaxed text-slate-500">Découvrez son histoire, ses origines et ce qui fait sa signature.</p>
-          </div>
-        </div>
-
-        <div className="mt-5 space-y-3">
-          {sections.map(section => (
-            <section key={section.title} className="rounded-[1.5rem] border border-orange-100 bg-white p-5 shadow-sm">
-              <div className="mb-3 flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-50 text-orange-600"><BookOpen className="h-4 w-4" /></span>
-                <h3 className="text-[16px] font-black text-slate-950">{section.title}</h3>
-              </div>
-              <p className="text-[14px] font-medium leading-7 text-slate-600">{section.text}</p>
-            </section>
-          ))}
-        </div>
-      </main>
-    </div>
-  );
-}
 
  // ── Main page ─────────────────────────────────────────────────────────────────
 

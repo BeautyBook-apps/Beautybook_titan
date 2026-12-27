@@ -251,7 +251,7 @@ export default function RoutineDashboard({ onClose }) {
     : 0;
 
   const sheet = (
-    <div className="fixed inset-0 z-[2147483000] flex items-end">
+    <div className="fixed inset-0 flex items-end" style={{ zIndex: 2147483647 }} role="dialog" aria-modal="true" aria-label="Mes routines">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-[#f5f5f5]">
         <div className="w-10 h-1 bg-gray-300 rounded-full mx-auto mt-3 mb-1 shrink-0" />

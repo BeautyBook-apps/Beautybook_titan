@@ -52,7 +52,7 @@ export default function AddBookingIdModal({ onFound, onClose }) {
   };
 
   const sheet = (
-    <div className="fixed inset-0 z-[2147483000] flex items-end justify-center">
+    <div className="fixed inset-0 flex items-end justify-center" style={{ zIndex: 2147483647 }} role="dialog" aria-modal="true" aria-label="Ajouter un ID de réservation">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-[2147483001] w-full rounded-t-3xl bg-white px-5 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] pt-4">
         <div className="w-10 h-1 bg-gray-200 rounded-full mx-auto mb-4" />
