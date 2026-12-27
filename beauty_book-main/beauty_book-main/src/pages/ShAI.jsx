@@ -1201,8 +1201,10 @@ function EchangeTenues({ products = [] }) {
       setSearchResults(visual.products);
       setDetectedItems(visual.detectedItems);
     } catch (err) {
-      // The uploaded reference remains usable when visual search is unavailable.
-      setError(err.message || "La recherche par image est momentanément indisponible.");
+      // The uploaded reference remains usable when the optional visual search
+      // provider is unavailable. Do not block the exchange CTA with a backend
+      // error that has nothing to do with the actual try-on generation.
+      console.warn('[ShAI] visual search unavailable:', err?.message || err);
     } finally {
       setSearching(false);
     }

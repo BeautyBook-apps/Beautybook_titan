@@ -500,6 +500,88 @@ function jsonBody(req) {
   return {};
 }
 
+const VISUAL_SEARCH_PROMPT = 'Analyse uniquement les éléments beauté et mode visibles sur cette image. Identifie au maximum 5 articles recherchables dans une boutique (type et couleur). Ne déduis aucune caractéristique personnelle. Réponds uniquement en JSON : {"detected_items":[{"type":"nom court en français","color":"couleur"}]}.';
+
+function normalizeVisualText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function parseVisualItems(value) {
+  try {
+    const parsed = JSON.parse(String(value || '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    if (!Array.isArray(parsed?.detected_items)) return [];
+    return parsed.detected_items
+      .filter(item => item && typeof item.type === 'string' && typeof item.color === 'string')
+      .map(item => ({ type: item.type.trim().slice(0, 60), color: item.color.trim().slice(0, 40) }))
+      .filter(item => item.type.length >= 2 && item.color.length >= 2)
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+async function detectVisualItems(imageUrl) {
+  const openAiKey = String(process.env.OPENAI_API_KEY || '').trim();
+  const xaiKey = String(process.env.XAI_API_KEY || process.env.GROK_API_KEY || '').trim();
+  const endpoint = openAiKey ? 'https://api.openai.com/v1/chat/completions' : xaiKey ? 'https://api.x.ai/v1/chat/completions' : '';
+  if (!endpoint) return [];
+  const key = openAiKey || xaiKey;
+  const model = openAiKey
+    ? String(process.env.OPENAI_VISION_MODEL || 'gpt-4o-mini')
+    : String(process.env.XAI_VISION_MODEL || 'grok-2-vision-1212');
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: [
+          { type: 'text', text: VISUAL_SEARCH_PROMPT },
+          { type: 'image_url', image_url: { url: imageUrl } },
+        ] }],
+        max_tokens: 300,
+        response_format: { type: 'json_object' },
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) return [];
+    const payload = await response.json().catch(() => ({}));
+    return parseVisualItems(payload?.choices?.[0]?.message?.content);
+  } catch {
+    return [];
+  }
+}
+
+async function findVisualProducts(detectedItems) {
+  if (!detectedItems.length) return [];
+  try {
+    const rows = await supabaseRest('Produit?status=eq.actif&select=id,name,brand,price,images,image_url,category,sub_category,tags&limit=200');
+    const terms = detectedItems.flatMap(item => [item.type, item.color]).map(normalizeVisualText).filter(Boolean);
+    return (rows || []).map((product, index) => {
+      const text = normalizeVisualText([
+        product.name, product.brand, product.category, product.sub_category,
+        ...(Array.isArray(product.tags) ? product.tags : []),
+      ].join(' '));
+      const score = terms.reduce((total, term) => total + (text.includes(term) ? 5 : 0), 0);
+      return {
+        ...product,
+        img: product.images?.[0] || product.image_url || '',
+        _visualScore: score,
+        _index: index,
+      };
+    }).filter(product => product.img).sort((a, b) => b._visualScore - a._visualScore || a._index - b._index).slice(0, 20)
+      .map(({ _index, ...product }) => product);
+  } catch {
+    return [];
+  }
+}
+
+async function serverlessImageSearch(payload) {
+  const imageUrl = checkedImage(payload?.image_url);
+  const detectedItems = await detectVisualItems(imageUrl);
+  return { detected_items: detectedItems, products: await findVisualProducts(detectedItems) };
+}
+
 export async function serverlessApiHandler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
@@ -524,6 +606,13 @@ export async function serverlessApiHandler(req, res) {
         social: false,
         payments: false,
       });
+    }
+
+    // Image search is public like the backend implementation: it only reads
+    // the submitted image and returns catalogue matches. Never turn an absent
+    // optional vision provider into a generic Netlify 500.
+    if (req.method === 'POST' && path === '/api/ai/image-search') {
+      return res.status(200).json(await serverlessImageSearch(jsonBody(req)));
     }
 
     // For read-only endpoints: return empty data gracefully when Supabase isn't configured yet
